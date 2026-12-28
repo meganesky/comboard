@@ -23,10 +23,13 @@ begin
         ('hadou','↓↘→',2,-15), ('tatsumaki','↓↙←',2,-16),
         ('syoryu','→↓↘',2,-17), ('gyakusyoryu','←↓↙',2,-18),
         ('yoga','←↙↓↘→',2,-19), ('gyakuyoga','→↘↓↙←',2,-20),
-        ('pp','PP',3,-21), ('kk','KK',3,-22)
+        ('pp','PP',3,-21), ('kk','KK',3,-22),
+        ('360','一回転',2,-23), ('charge28','下溜め上',2,-24),
+        ('charge46','後ろ溜め前',2,-25)
     ) as entries(src, dest, category, rank_value) loop
-        insert into public.game_dict_master (game_id, source_word, dest_word)
-        values (v_game, r.src, r.dest) on conflict (game_id, source_word) do nothing;
+        insert into public.game_dict_master (game_id, source_word, dest_word, dest_image)
+        values (v_game, r.src, r.dest, '/images/commands/sf6/' || r.src || '.png')
+        on conflict (game_id, source_word) do nothing;
 
         insert into public.default_button_master (dict_id, operation_type, priority)
         select dict_id, r.category, r.rank_value from public.game_dict_master

@@ -1,10 +1,30 @@
-# ComBoard（段階1）
+# ComBoard（段階2）
 
 格闘ゲームのコンボを整理・共有するサービス。名前は Combo と Board に由来する。
 
 既存の開発用DBを引き継ぐため、Supabaseの内部IDは `combo-memo` を維持する。6本目のマイグレーションで新規ページの既定タイトルを ComBoard に変更する。既存ページのタイトルは保持する。
 
-WSL上のローカルDB検証用。Next.jsのページは空。画面、OAuth連携、共有編集用のサーバーAPI、本番設定は未実装。
+## 公開画面を試す
+
+WSLで初回に `npm ci`、続いて `npm run dev`。http://localhost:3000/ ではDBなしで架空のサンプルを閲覧できる。実際の攻略情報ではない。
+
+[PC表示](docs/desktop.png) ・ [スマホ表示](docs/mobile.png)
+
+- 左のツリーで項目を選択する。最初は表示順でコンボのある最初のノードを選ぶ。スマホでは「コンボツリー」で開閉する。
+- ページ内検索はタイトル・説明・ノード名・継承後のコマンド原文を部分一致で検索する。検索結果のパスから所属ノードに移動できる。
+- 共有ボタンはページのURL、各カードのコピーは継承後のコマンド原文をコピーする。選択ノードはURLに含めない。
+- `[2][lp]` は順番に表示し、`[lp+lk]` は同時押し、`>` は区切り、`([hadou][hp],波動拳)` は技名付き。技名は一段のみ。空の継承要素は飛ばし、非空の要素を ` > ` で連結する。画像が使えない場合は辞書の文字を表示する。
+- ローカルDBの確認は下の起動・移行・シード手順を済ませ、Supabaseを起動したまま `npm run demo:db` を実行する。実行ごとにダミー所有者とページが1組増える。既存の開発サーバーを停止し、`npm run dev:local` で起動して、出力された `/?id=公開UID` を開く。次回からは同じUIDを再利用できる。接続先は127.0.0.1:54321に限定し、CLIから取得した公開キーでアクセスする。通常の `npm run dev` でDBを使う場合だけ、.env.exampleを参考にローカル公開キーを.env.localで指定する。
+- `npm test` で継承・順序・記法・UID・画像などを検証する。OAuth、編集、コメント、本番接続は未実装。
+
+## コマンド画像
+
+[仮素材の一覧と高さ32pxでの表示例](docs/commands.png)
+
+- SF6の26枚は `public/images/commands/sf6/<辞書キー>.png` に配置。方向9、特殊9、攻撃と同時押し8。追加キーは `360`（一回転）、`charge28`（下溜め上）、`charge46`（後ろ溜め前）。青い白線入り矢印が溜め方向。
+- 二重三角の区切りはゲーム共通の `public/images/commands/common/separator.png`。辞書には含めない。
+- 差し替えるときは同じファイル名で高さ96px、背景透過のPNGを保存する。幅は絵柄に合わせる。表示は高さ32px、幅自動を想定。画像一覧は静的な見本のため、差し替え時には別途更新する。
+- 既存DBでは7本目のマイグレーションで旧23件の未設定画像を補い、シード再実行で3件を追加する。既存の画像パスや表示文字は保持する。
 
 ## 再実行手順
 
@@ -17,6 +37,7 @@ npm ci
 npx supabase start -x realtime,storage-api,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor >/dev/null
 npx supabase status -o env | grep -E '^(API_URL|STUDIO_URL)='
 npx supabase migration up --local
+docker exec -i supabase_db_combo-memo psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/seed.sql
 npm run test:db
 npm run typecheck
 npm run build

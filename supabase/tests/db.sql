@@ -44,13 +44,19 @@ $$;
 select defaclobjtype, defaclacl from pg_default_acl where defaclnamespace = 'public'::regnamespace;
 
 select game_id as game from public.game_master where game_name='ストリートファイター6' \gset
-update public.game_dict_master set dest_word='変更済' where source_word='lp' and game_id=:game;
+do $$
+begin
+    assert (select count(*)=26 from public.game_dict_master
+        where dest_image='/images/commands/sf6/' || source_word || '.png');
+end;
+$$;
+update public.game_dict_master set dest_word='変更済', dest_image='/custom.png' where source_word='lp' and game_id=:game;
 \ir ../seed.sql
 do $$
 begin
-    assert (select count(*)=23 from public.default_button_master);
-    assert (select count(*)=23 from public.game_dict_master);
-    assert exists(select 1 from public.game_dict_master where source_word='lp' and dest_word='変更済');
+    assert (select count(*)=26 from public.default_button_master);
+    assert (select count(*)=26 from public.game_dict_master);
+    assert exists(select 1 from public.game_dict_master where source_word='lp' and dest_word='変更済' and dest_image='/custom.png');
 end;
 $$;
 insert into public.game_master(game_name) values ('test') returning game_id as second \gset

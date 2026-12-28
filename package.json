@@ -6,12 +6,17 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "typecheck": "tsc --noEmit",
-    "test:db": "bash supabase/tests/run.sh && node supabase/tests/api.mjs"
+    "test:db": "bash supabase/tests/run.sh && node supabase/tests/api.mjs",
+    "demo:db": "node supabase/tests/sample.mjs",
+    "dev:local": "bash scripts/dev-local.sh",
+    "test": "node --test --test-isolation=none tests/*.test.mjs"
   },
   "dependencies": {
+    "lucide-react": "1.96.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
@@ -23,5 +28,6 @@
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2"
   },
-  "private": true
+  "private": true,
+  "type": "module"
 }
