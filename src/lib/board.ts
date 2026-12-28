@@ -1,24 +1,28 @@
 import type { Database } from '../types/database'
 
 type Row<T extends keyof Database['public']['Tables']> = Database['public']['Tables'][T]['Row']
-export type Branch = Pick<
-  Row<'tree_nodes'>,
-  'node_id' | 'parent_id' | 'priority' | 'title' | 'common_combo_text' | 'inherit_command'
->
-export type Combo = Pick<
-  Row<'combo_data'>,
-  'combo_id' | 'node_id' | 'priority' | 'title' | 'combo_text' | 'damage' | 'description'
->
+type Version = { updated_at?: string } // 静的サンプルには更新時刻がない
+export type Branch = Version &
+  Pick<
+    Row<'tree_nodes'>,
+    'node_id' | 'parent_id' | 'priority' | 'title' | 'common_combo_text' | 'inherit_command'
+  >
+export type Combo = Version &
+  Pick<
+    Row<'combo_data'>,
+    'combo_id' | 'node_id' | 'priority' | 'title' | 'combo_text' | 'damage' | 'description'
+  >
 export type Entry = Pick<
   Row<'game_dict_master'>,
   'source_word' | 'dest_word' | 'dest_image' | 'width' | 'height'
 >
 export type Board = {
-  account: Pick<Row<'user_accounts'>, 'page_title' | 'page_desc' | 'header_str'>
+  account: Version & Pick<Row<'user_accounts'>, 'page_title' | 'page_desc' | 'header_str'>
   game: string
   nodes: Branch[]
   combos: Combo[]
   entries: Entry[]
+  buttons?: { key: string; category: number }[]
 }
 
 export function dictionary(entries: Entry[]) {

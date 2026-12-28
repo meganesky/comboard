@@ -2,6 +2,7 @@ import Markdown from 'react-markdown'
 import { makeTree, pageId, type Board } from '../lib/board'
 import { demo } from '../lib/demo'
 import { loadBoard } from '../lib/load'
+import { accountStatus } from '../lib/auth'
 import Viewer from './viewer'
 
 function Unavailable({ failed = false }) {
@@ -33,8 +34,11 @@ export default async function Page({
     }
     if (!board) return <Unavailable />
   }
+  // 認証の確認に失敗した場合も公開閲覧は継続する。
+  const status = await accountStatus().catch(() => null)
+  const owner = status?.status === 'active' && String(status.uid) === id
   return (
-    <Viewer key={String(id)} board={board} sample={id === undefined}>
+    <Viewer owner={owner} signed={!!status} key={String(id)} board={board} sample={id === undefined}>
       {[board.account.page_desc, board.account.header_str].map((content, i) => (
         <Markdown
           key={i}

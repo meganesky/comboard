@@ -3,6 +3,10 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BookOpen,
+  UserRound,
+  Pencil,
+  Plus,
+  Settings,
   Check,
   ChevronDown,
   ChevronRight,
@@ -21,6 +25,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { dictionary, inherit, makeTree, type Board } from '../lib/board'
+import { Editor, type Mode } from './editor'
+import type { Combo } from '../lib/board'
 import { Commands } from './commands'
 
 function CopyButton({ value }: { value?: string }) {
@@ -53,16 +59,22 @@ export default function Viewer({
   board,
   children,
   sample,
+  owner,
+  signed,
 }: {
   board: Board
   children: ReactNode
+  owner: boolean
+  signed: boolean
   sample: boolean
 }) {
   const tree = useMemo(() => makeTree(board.nodes, board.combos), [board])
   const dict = useMemo(() => dictionary(board.entries), [board])
   const root = tree.order[0]
   const initial = tree.order.find((n) => tree.items.has(n.node_id)) ?? root
-  const [id, select] = useState(initial.node_id)
+  const [editor, setEditor] = useState<{ mode: Mode; combo?: Combo } | null>(null)
+  const [selectedId, select] = useState(initial.node_id)
+  const id = tree.depth.has(selectedId) ? selectedId : root.node_id
   const [opened, expand] = useState(() => new Set(tree.path(initial.node_id).map((n) => n.node_id)))
   const [mobile, setMobile] = useState(false)
   const [query, search] = useState('')
@@ -73,13 +85,13 @@ export default function Viewer({
   const showSubfolders = !keyword && tree.children.has(id)
   const branches = tree.order.filter((n) => tree.children.has(n.node_id) && n !== root)
   const all = branches.every((n) => opened.has(n.node_id))
-  function pick(next: number) {
+  function pick(next: number, parent?: number) {
     const top = document.querySelector('.workspace')?.getBoundingClientRect().top
     if (top !== undefined && top < 0) window.scrollBy(0, top - 16)
     select(next)
     search('')
     setMobile(false)
-    expand(new Set([...opened, ...tree.path(next).map((n) => n.node_id)]))
+    expand(new Set([...opened, id, ...tree.path(parent ?? next).map((n) => n.node_id)]))
   }
   const rows = useMemo(
     () =>
@@ -119,6 +131,10 @@ export default function Viewer({
               コマンド表
             </button>
             <CopyButton />
+            <a className="accountLink" href="/account" aria-label={signed ? 'アカウント' : 'ログイン'}>
+              <UserRound />
+              <span>{signed ? 'アカウント' : 'ログイン'}</span>
+            </a>
           </div>
         </div>
       </header>
@@ -130,6 +146,12 @@ export default function Viewer({
             {sample && <span>サンプル</span>}
           </div>
           <h1>{board.account.page_title}</h1>
+          {owner && (
+            <button className="settings" onClick={() => setEditor({ mode: 'settings' })}>
+              <Settings />
+              ページ設定
+            </button>
+          )}
           <div className="description">{children}</div>
         </section>
         <div className="workspace">
@@ -162,7 +184,7 @@ export default function Viewer({
                 const level = tree.depth.get(key) ?? 0
                 const selected = key === id && !keyword
                 const total = tree.items.get(key)?.length ?? 0
-                if (n === root && !total && tree.order.length > 1) return null
+                if (!owner && n === root && !total && tree.order.length > 1) return null
                 return (
                   <div
                     className={'branch' + (selected ? ' active' : '')}
@@ -192,7 +214,7 @@ export default function Viewer({
                       aria-current={selected ? 'page' : undefined}
                     >
                       {nested ? open ? <FolderOpen /> : <Folder /> : <Layers />}
-                      <span>{n.title}</span>
+                      <span>{n === root && n.title === 'root' ? 'トップ' : n.title}</span>
                       {total > 0 && <small>{total}</small>}
                     </button>
                   </div>
@@ -214,7 +236,7 @@ export default function Viewer({
                   </div>
                 )}
                 <h2>
-                  {keyword ? '検索結果' : title}
+                  {keyword ? '検索結果' : current.length === 1 && title === 'root' ? 'トップ' : title}
                   {(!showSubfolders || rows.length > 0) && <small>{rows.length}件</small>}
                 </h2>
               </div>
@@ -229,6 +251,22 @@ export default function Viewer({
                 />
               </label>
             </div>
+            {owner && !keyword && (
+              <div className="editBar">
+                <button onClick={() => setEditor({ mode: 'updateNode' })}>
+                  <Pencil />
+                  項目を編集
+                </button>
+                <button onClick={() => setEditor({ mode: 'createNode' })}>
+                  <Plus />
+                  子項目
+                </button>
+                <button className="share" onClick={() => setEditor({ mode: 'createCombo' })}>
+                  <Plus />
+                  コンボ
+                </button>
+              </div>
+            )}
             {!rows.length && (
               <div className="empty">
                 {keyword ? (
@@ -271,6 +309,15 @@ export default function Viewer({
                 <div className="headline">
                   <span className="number">{String(i + 1).padStart(2, '0')}</span>
                   <h3>{combo.title}</h3>
+                  {owner && !keyword && (
+                    <button
+                      className="copy"
+                      aria-label={combo.title + 'を編集'}
+                      onClick={() => setEditor({ mode: 'updateCombo', combo })}
+                    >
+                      <Pencil />
+                    </button>
+                  )}
                   {combo.damage !== null && (
                     <div className="damage">
                       <Zap />
@@ -297,6 +344,17 @@ export default function Viewer({
         </div>
         {sample && <footer>表示サンプルです。コンボの内容とダメージは架空のものです。</footer>}
       </main>
+      {owner && editor && (
+        <Editor
+          {...editor}
+          node={current.at(-1)!}
+          board={board}
+          tree={tree}
+          dict={dict}
+          close={() => setEditor(null)}
+          pick={pick}
+        />
+      )}
       <dialog ref={guide} aria-labelledby="guide-title">
         <div className="treeHead">
           <h2 id="guide-title">

@@ -1,4 +1,4 @@
-# ComBoard（段階2）
+# ComBoard（段階3）
 
 格闘ゲームのコンボを整理・共有するサービス。名前は Combo と Board に由来する。
 
@@ -15,7 +15,28 @@ WSLで初回に `npm ci`、続いて `npm run dev`。http://localhost:3000/ で�
 - 共有ボタンはページのURL、各カードのコピーは継承後のコマンド原文をコピーする。選択ノードはURLに含めない。
 - `[2][lp]` は順番に表示し、`[lp+lk]` は同時押し、`>` は区切り、`([hadou][hp],波動拳)` は技名付き。技名は一段のみ。空の継承要素は飛ばし、非空の要素を ` > ` で連結する。画像が使えない場合は辞書の文字を表示する。
 - ローカルDBの確認は下の起動・移行・シード手順を済ませ、Supabaseを起動したまま `npm run demo:db` を実行する。実行ごとにダミー所有者とページが1組増える。既存の開発サーバーを停止し、`npm run dev:local` で起動して、出力された `/?id=公開UID` を開く。次回からは同じUIDを再利用できる。接続先は127.0.0.1:54321に限定し、CLIから取得した公開キーでアクセスする。通常の `npm run dev` でDBを使う場合だけ、.env.exampleを参考にローカル公開キーを.env.localで指定する。
-- `npm test` で継承・順序・記法・UID・画像などを検証する。OAuth、編集、コメント、本番接続は未実装。
+- `npm test` で継承・順序・記法・UID・画像などを検証する。委任管理、共有編集、ショートカット管理、コメント、本番接続は未実装。
+
+## Googleログインと所有者編集
+
+Googleの認証情報がない環境でも公開ページは閲覧できる。ログインボタンはローカルAuthでGoogleが有効になったときだけ押せる。実際のGoogle同意画面とコールバックの往復は未検証。
+
+1. 手元の開発用Google OAuthクライアント（ウェブアプリ）でリダイレクトURIに `http://127.0.0.1:54321/auth/v1/callback` を登録する。これはGoogleからSupabaseへの戻り先。Supabaseからアプリへの戻り先は `http://127.0.0.1:3000/auth/callback` に限定している。
+2. プロジェクト直下のGit対象外の `.env` に `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` と `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` を設定する。実値をチャットや設定ファイル、ログに貼らない。既存の .env は上書きしない。
+3. `supabase/config.jsonc` の `auth.external.google.enabled` を手元で true にする。Supabaseを起動中なら `npx supabase stop` でデータを保持して停止し、下記の start コマンドで起動する。DBリセット不要。
+4. `npm run dev:local` で起動し、[アカウント](http://127.0.0.1:3000/account)からGoogleでログインする。Cookieを同じホストで扱うため、127.0.0.1の3000番で開く。初回はゲームを選んで公開ページを作成する。登録済みなら「自分のページを開く」を選ぶ。
+5. 所有ページで「ページ設定」「項目を編集」「子項目」「コンボ」を使う。上下移動、別の項目への移動、削除は編集画面の下部にある。移動・並べ替え操作は入力中の変更を保存しない。コンボベースと継承設定は「項目を編集」で確認できる。検索中は検索を解除してから編集する。
+
+Server Actionsから本人のセッションで既存のRPCを呼ぶ。Supabase Authの本人確認に加え、更新対象の認可・競合検査はDBが行う。ブラウザから渡された所有者情報には依存しない。Cookie更新はNext.jsのproxyで行い、サーバーだけがセッションを扱う。OAuthの認可コードを出力しないよう開発サーバーのリクエストログを無効にした。
+
+### 検証
+
+- `npm test` で13件、`npm run typecheck`、`npm run build`、`npm run test:db` が成功。
+- `npm run test:owner` は起動済みのローカルSupabaseと `npm run dev:local`、Playwright Chromiumが必要。初回は `npx playwright install chromium --only-shell` で準備する。Linuxでは共有ライブラリが必要なことがある。
+- テスト用のローカルAuthセッションをChromiumに設定し、アプリ登録、設定変更、匿名時の編集ボタン非表示、コンボベース、プレビュー、追加・編集・並べ替え・移動・削除、別タブ競合、モバイル幅、本人アカウントの論理削除、ログアウトを確認。実行ごとにダミーAuthユーザーを作成し、その行と履歴は残る。途中終了時は有効なダミーページも残り得る。
+- 公開前に、Googleでの認証、トークン更新、HTTPS・本番の許可URL、ログの秘密情報除外を実環境で点検する。
+
+参考：[SupabaseのGoogleログイン](https://supabase.com/docs/guides/auth/social-login/auth-google)、[Next.js向けSSR](https://supabase.com/docs/guides/auth/server-side/nextjs)
 
 ## コマンド画像
 

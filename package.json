@@ -9,9 +9,12 @@
     "test:db": "bash supabase/tests/run.sh && node supabase/tests/api.mjs",
     "demo:db": "node supabase/tests/sample.mjs",
     "dev:local": "bash scripts/dev-local.sh",
-    "test": "node --test --test-isolation=none tests/*.test.mjs"
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "test:owner": "node tests/owner.mjs"
   },
   "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.121.0",
     "lucide-react": "1.96.0",
     "next": "16.5.3",
     "react": "19.3.1",
@@ -23,6 +26,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "playwright": "1.66.1",
     "postcss": "8.5.35",
     "supabase": "3.8.0",
     "tailwindcss": "4.3.5",
