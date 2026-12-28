@@ -1,0 +1,186 @@
+\set ON_ERROR_STOP on
+begin;
+set local plpgsql.check_asserts = on;
+-- 失敗すべき文と期待するエラーを照合。テスト専用。
+create function pg_temp.reject(stmt text, expected text) returns void language plpgsql as $$
+begin
+    begin
+        execute stmt;
+    exception when others then
+        if sqlstate = expected or sqlerrm = expected then return; end if;
+        raise;
+    end;
+    raise exception 'Expected %', expected;
+end;
+$$;
+
+do $$
+declare
+    r record;
+    role_name text;
+begin
+    assert (select count(*) = 12 and bool_and(relrowsecurity) from pg_class
+        where relnamespace = 'public'::regnamespace and relkind = 'r');
+    foreach role_name in array array['anon','authenticated'] loop
+        for r in select oid, relkind from pg_class where relnamespace = 'public'::regnamespace loop
+            if r.relkind = 'r' then
+                assert not has_table_privilege(role_name,r.oid,'INSERT,UPDATE,DELETE,TRUNCATE');
+            elsif r.relkind = 'S' then
+                assert not has_sequence_privilege(role_name,r.oid,'USAGE,SELECT,UPDATE');
+            end if;
+        end loop;
+    end loop;
+    for r in select * from pg_proc where pronamespace = 'public'::regnamespace loop
+        assert r.proowner = 'postgres'::regrole;
+        assert coalesce('search_path=""' = any(r.proconfig),false);
+        assert has_function_privilege('anon',r.oid,'EXECUTE') = (r.proname = 'is_active_user');
+        assert has_function_privilege('service_role',r.oid,'EXECUTE') =
+            (r.proname ~ '^guest_' or r.proname = 'set_common_password');
+        assert has_function_privilege('authenticated',r.oid,'EXECUTE') =
+            (r.proname !~ '^(guest_|memo_|set_common_password)');
+    end loop;
+end;
+$$;
+select defaclobjtype, defaclacl from pg_default_acl where defaclnamespace = 'public'::regnamespace;
+
+select game_id as game from public.game_master where game_name='ストリートファイター6' \gset
+update public.game_dict_master set dest_word='変更済' where source_word='lp' and game_id=:game;
+\ir ../seed.sql
+do $$
+begin
+    assert (select count(*)=23 from public.default_button_master);
+    assert (select count(*)=23 from public.game_dict_master);
+    assert exists(select 1 from public.game_dict_master where source_word='lp' and dest_word='変更済');
+end;
+$$;
+insert into public.game_master(game_name) values ('test') returning game_id as second \gset
+insert into public.game_dict_master(game_id,source_word,dest_word) values (:second,'lp','test');
+select pg_temp.reject(format('insert into public.game_dict_master(game_id,source_word,dest_word) values (%s,''lp'',''x'')',:game),'23505');
+select pg_temp.reject(format('delete from public.game_master where game_id=%s',:game),'23503');
+
+-- 認証側に存在しない一時UUIDで資格情報FKを失敗させ、直前のアカウント作成も取り消す。
+select count(*) as before_count from public.user_accounts \gset
+select gen_random_uuid() as missing \gset
+set local request.jwt.claim.sub = :'missing';
+select pg_temp.reject(format('select public.register_account(%s)',:game),'23503');
+select 1/(count(*)=:before_count)::int from public.user_accounts;
+
+insert into auth.users(id) values (gen_random_uuid()) returning id as a \gset
+insert into auth.users(id) values (gen_random_uuid()) returning id as b \gset
+set local role anon;
+select count(*) from public.game_dict_master;
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = :'b';
+select public.register_account(:game) as editor \gset
+select node_id as other from public.tree_nodes where owner_id=:editor \gset
+set local request.jwt.claim.sub = :'a';
+select public.register_account(:game) as owner \gset
+select 1/(count(*)=1)::int from public.user_accounts where uid=:owner and page_title='ComBoard';
+select node_id as root from public.tree_nodes where owner_id=:owner \gset
+select updated_at as rt from public.tree_nodes where node_id=:root \gset
+select pg_temp.reject(format('select public.delete_tree_node(%s,%L)',:root,:'rt'),'ROOT_PROTECTED');
+select pg_temp.reject(format('select public.move_tree_node(%s,%s,%L)',:root,:other,:'rt'),'ROOT_PROTECTED');
+select pg_temp.reject(format('select public.update_tree_node(%s,''x'',null,true,%L)',:root,:'rt'),'ROOT_PROTECTED');
+select pg_temp.reject(format('select public.create_tree_node(%s,'' 　'')',:root),'INVALID_INPUT');
+select public.create_tree_node(:root,'A') as n \gset
+select public.create_tree_node(:root,'B') as m \gset
+select public.create_tree_node(:root,'C') as l \gset
+select public.create_tree_node(:n,'child') as child \gset
+select updated_at as nt from public.tree_nodes where node_id=:n \gset
+select pg_temp.reject(format('select public.move_tree_node(%s,%s,%L)',:n,:child,:'nt'),'CYCLE');
+select pg_temp.reject(format('select public.move_tree_node(%s,%s,%L)',:n,:n,:'nt'),'CYCLE');
+select pg_temp.reject(format('select public.move_tree_node(%s,%s,%L)',:n,:other,:'nt'),'NOT_FOUND');
+select pg_temp.reject(format('select public.delete_tree_node(%s,%L)',:n,:'nt'),'NODE_NOT_EMPTY');
+select pg_temp.reject(format('select public.reorder_tree_node(%s,%s,%L)',:n,:l,:'nt'),'INVALID_INPUT');
+select public.reorder_tree_node(:n,:m,:'nt');
+select pg_temp.reject(format('select public.delete_tree_node(%s,%L)',:n,:'nt'),'CONFLICT');
+reset role;
+select pg_temp.reject(format('insert into public.tree_nodes(owner_id,title,priority) values (%s,''x'',0)',:owner),'23505');
+select pg_temp.reject(format('insert into public.tree_nodes(owner_id,parent_id,title,priority) values (%s,%s,''x'',0)',:owner,:other),'23503');
+insert into public.ui_dict(owner_id,source_word,dest_word) values (:owner,'x','y');
+select pg_temp.reject(format('insert into public.ui_dict(owner_id,source_word,dest_word) values (%s,''x'',''y'')',:owner),'23505');
+update public.ui_dict set deleted_at=now() where owner_id=:owner;
+insert into public.ui_dict(owner_id,source_word,dest_word) values (:owner,'x','y');
+set local role anon;
+select 1/(count(*)=1)::int from public.ui_dict where owner_id=:owner;
+reset role;
+select pg_temp.reject(format('update public.ui_dict set width=0 where owner_id=%s',:owner),'23514');
+select pg_temp.reject(format('update public.ui_dict set height=-1 where owner_id=%s',:owner),'23514');
+update public.tree_nodes set priority=0 where parent_id=:root;
+select updated_at as nt from public.tree_nodes where node_id=:n \gset
+select public.reorder_tree_node(:n,:m,:'nt');
+select 1/(priority=-1)::int from public.tree_nodes where node_id=:n;
+update public.tree_nodes set priority=-2147483648 where node_id=:l;
+select public.create_tree_node(:root,'D') as last_id \gset
+select 1/(priority=-3)::int from public.tree_nodes where node_id=:last_id;
+select 1/(count(*)=0)::int from public.tree_nodes_history where node_id=:n;
+set local role anon;
+select count(*) from public.game_dict_master;
+reset role;
+set local role authenticated;
+select updated_at as nt from public.tree_nodes where node_id=:n \gset
+select public.update_tree_node(:n,'edited','[mp]',false,:'nt') as edit_time \gset
+select public.update_tree_node(:n,'edited','[mp]',false,:'edit_time');
+select public.move_tree_node(:n,:m,:'edit_time');
+select public.create_combo(:child,'combo','',null,null) as c \gset
+select updated_at as ct from public.combo_data where combo_id=:c \gset
+select pg_temp.reject(format('select public.update_combo(%s,''fail'','''',-1,null,%L)',:c,:'ct'),'INVALID_INPUT');
+select pg_temp.reject(format('select public.create_combo(%s,repeat(''x'',101),'''',null,null)',:child),'INVALID_INPUT');
+select pg_temp.reject(format('select public.move_combo(%s,%s,%L)',:c,:other,:'ct'),'NOT_FOUND');
+select public.update_combo(:c,'combo',E'x\ny',0,null,:'ct') as changed \gset
+select public.update_combo(:c,'combo',E'x\ny',0,null,:'changed');
+select public.move_combo(:c,:child,:'changed');
+select public.move_combo(:c,:n,:'changed') as moved \gset
+select public.create_combo(:n,'next','',null,null) as c2 \gset
+select public.reorder_combo(:c,:c2,:'moved');
+select updated_at as ct from public.combo_data where combo_id=:c \gset
+select public.delete_combo(:c,:'ct');
+select public.delete_combo(:c,:'ct');
+select public.delete_combo(:c2,updated_at) from public.combo_data where combo_id=:c2;
+select public.delete_tree_node(:child,updated_at) from public.tree_nodes where node_id=:child;
+select public.delete_tree_node(:n,updated_at) from public.tree_nodes where node_id=:n;
+select public.delete_tree_node(:n,null);
+select public.delete_combo(:c,null);
+select pg_temp.reject(format('select public.create_combo(%s,''x'','''',null,null)',:n),'NOT_FOUND');
+select public.create_shortcut('x','[lp]','common') as s \gset
+select public.create_shortcut('y','[mp]','common') as s2 \gset
+select public.reorder_shortcut(:s,:s2,updated_at) from public.ui_shortcuts where shortcut_id=:s;
+select public.update_shortcut(:s,'z','[hp]','other',updated_at) as st from public.ui_shortcuts where shortcut_id=:s \gset
+select pg_temp.reject(format('select public.reorder_shortcut(%s,%s,%L)',:s,:s2,:'st'),'INVALID_INPUT');
+select public.delete_shortcut(:s,:'st');
+select public.delete_shortcut(:s,null);
+reset role;
+select 1/(count(*)=3 and bool_or(title='A') and bool_or(parent_id=:m))::int from public.tree_nodes_history where node_id=:n;
+select 1/(count(*)=3 and bool_or(damage is null) and bool_or(damage=0))::int from public.combo_data_history where combo_id=:c;
+
+-- 秘密の代用値はセッション内で生成し、SQL出力に含めない。
+set local role service_role;
+do $$
+declare
+    v_actor uuid := auth.uid();
+    v_token text := gen_random_uuid()::text;
+    v_root bigint;
+    v_node bigint;
+begin
+    select node_id into strict v_root from public.tree_nodes
+    where parent_id is null and owner_id=(select uid from public.user_credentials where uuid=v_actor);
+    perform public.set_common_password(v_actor,v_token);
+    v_node := public.guest_create_tree_node(v_root,'guest',v_token);
+    perform public.guest_create_combo(v_node,'guest','',null,null,v_token);
+    for i in 1..2 loop
+        perform public.set_common_password(v_actor,case when i=1 then gen_random_uuid()::text end);
+        begin
+            perform public.guest_create_tree_node(v_root,'invalid',v_token);
+            raise exception 'STALE_ACCEPTED';
+        exception when raise_exception then
+            if sqlerrm <> 'FORBIDDEN' then raise; end if;
+        end;
+    end loop;
+end;
+$$;
+reset role;
+explain (analyze,buffers) select node_id from public.tree_nodes where owner_id=:owner;
+explain (analyze,buffers) select node_id from public.tree_nodes where parent_id=:root;
+explain (analyze,buffers) select combo_id from public.combo_data where node_id=:n;
+rollback;
