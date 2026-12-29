@@ -46,6 +46,18 @@ try {
     'スーパーアーツ',
   ])
   assert.deepEqual(await m.locator('h3').allTextContents(), ['共通'])
+  await field('word').fill('([hadou][lp] or [mp] or [hp], 疾駆け)')
+  const ruby = m.locator('.preview ruby')
+  assert.equal((await ruby.locator('rt').innerText()).trim(), '疾駆け')
+  assert.equal((await ruby.textContent()).match(/ or /g)?.length, 2)
+  assert.deepEqual(
+    await ruby.locator('img').evaluateAll(async (images) => {
+      await Promise.all(images.map((img) => img.decode()))
+      return images.map((img) => img.src.split('/').pop())
+    }),
+    ['hadou.png', 'lp.png', 'mp.png', 'hp.png'],
+  )
+  await field('word').fill('')
   await field('group').selectOption('通常技')
   await click(p, '＋ 新しいグループを追加')
   await m.getByText('ショートカットを保存すると、グループも同時に追加されます。').waitFor()

@@ -56,6 +56,20 @@ test('同時押し、連続方向、自由記述、技名', () => {
     { name: '波動拳', inner: [{ keys: ['hadou'] }, { keys: ['hp'] }] },
   ])
 })
+test('技名付きコマンド内の自由記述を残し、既知のキーを画像化する', () => {
+  assert.deepEqual(parse('([hadou][lp] or [mp] or [hp], 疾駆け)', dict), [
+    {
+      name: ' 疾駆け',
+      inner: [{ keys: ['hadou'] }, { keys: ['lp'] }, ' or ', { keys: ['mp'] }, ' or ', { keys: ['hp'] }],
+    },
+  ])
+  assert.deepEqual(parse('([hp] 長押し,技名)', dict), [
+    { name: '技名', inner: [{ keys: ['hp'] }, ' 長押し'] },
+  ])
+  assert.deepEqual(parse('([2][mk] キャンセル [bad][p],技名)', dict), [
+    { name: '技名', inner: [{ keys: ['2'] }, { keys: ['mk'] }, ' キャンセル [bad]', { keys: ['p'] }] },
+  ])
+})
 test('未知・欠けた記法を保持', () => {
   for (const s of [
     '[unknown]',

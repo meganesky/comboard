@@ -128,7 +128,8 @@ export function parse(input: string, dict: Map<string, Entry>, allowName = true)
         if (comma < 1 || !value.startsWith('[')) continue
         const name = value.slice(comma + 1)
         const inner = parse(value.slice(0, comma), dict, false)
-        if (name.trim() && inner.every((t) => typeof t !== 'string' || !t.trim()))
+        // 既知のコマンドがあれば、途中の自由記述や未知のキーもそのまま技名の下に表示する。
+        if (name.trim() && inner.some((t) => typeof t !== 'string' && 'keys' in t))
           token = { name, inner }
       }
     }
