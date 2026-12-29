@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import {
+  expandShortcut,
   shortcutGroups,
   dictionary,
   inherit,
@@ -114,11 +115,14 @@ function CommandField({
           <div className="shortcutRow" key={name}>
             <small>{name}</small>
             {items.length === 0 && <small>未登録</small>}
-            {items.map((s) => (
-              <button type="button" key={s.shortcut_id} title={s.word} onClick={() => insert(s.word)}>
-                {s.title}
-              </button>
-            ))}
+            {items.map((s) => {
+              const text = expandShortcut(s.word, s.title)
+              return (
+                <button type="button" key={s.shortcut_id} title={text} onClick={() => insert(text)}>
+                  {s.title}
+                </button>
+              )
+            })}
           </div>
         ))}
       </details>

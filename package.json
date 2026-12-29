@@ -13,7 +13,8 @@
     "test:owner": "node tests/owner.mjs",
     "test:collaboration": "node tests/collaboration.mjs",
     "dev:shared": "bash scripts/dev-shared.sh",
-    "test:shared": "node tests/shared.mjs"
+    "test:shared": "node tests/shared.mjs",
+    "test:comments": "node tests/comments.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

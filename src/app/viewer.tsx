@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { authorName, dictionary, inherit, makeTree, type Board } from '../lib/board'
 import { Management } from './management'
+import { Comments } from './comments'
 import { Editor, type Mode } from './editor'
 import type { Combo } from '../lib/board'
 import { Commands } from './commands'
@@ -66,6 +67,7 @@ export default function Viewer({
   editors,
   shared,
   signed,
+  canPost,
 }: {
   board: Board
   children: ReactNode
@@ -75,6 +77,7 @@ export default function Viewer({
   editors?: number[]
   owner: boolean
   signed: boolean
+  canPost: boolean
   sample: boolean
 }) {
   const author = authorName(board.account.user_name, uid)
@@ -355,6 +358,7 @@ export default function Viewer({
                     {combo.description}
                   </p>
                 )}
+                {!sample && <Comments comboId={combo.combo_id} canPost={canPost} />}
               </article>
             ))}
           </section>

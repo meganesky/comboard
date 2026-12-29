@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { login, url } from './session.mjs'
@@ -56,6 +57,80 @@ try {
   await add('始動', '[lp]')
   await field('group').selectOption('練習')
   await add('必殺技', '[hadou][hp]')
+  await p.setViewportSize({ width: 375, height: 812 })
+  await click(p, '始動を変更')
+  await click(p, '必殺技を複製')
+  assert.equal(await field('title').inputValue(), '必殺技')
+  assert.equal(await field('group').inputValue(), '練習')
+  assert.equal(await field('word').inputValue(), '[hadou][hp]')
+  assert(await m.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await click(p, 'キャンセル')
+  assert.equal(await field('title').inputValue(), '')
+  assert.equal(await m.locator('.manageRow').count(), 2)
+  await click(p, '必殺技を複製')
+  await field('group').selectOption('必殺技')
+  await add('弱波動拳', '[hadou][lp]')
+  await p.reload({ waitUntil: 'networkidle' })
+  await click(p, 'ショートカット')
+  assert.equal(await m.locator('.manageRow').count(), 3)
+  for (const [name, group, word] of [
+    ['必殺技', '練習', '[hadou][hp]'],
+    ['弱波動拳', '必殺技', '[hadou][lp]'],
+  ]) {
+    await click(p, name + 'を変更')
+    assert.equal(await field('group').inputValue(), group)
+    assert.equal(await field('word').inputValue(), word)
+  }
+  await click(p, 'キャンセル')
+  await p.setViewportSize({ width: 1280, height: 720 })
+  console.log('OK shortcut copy, cancel, independent save and reload')
+  await click(p, 'エクスポート')
+  await m.getByLabel('練習（2件）').uncheck()
+  const downloading = p.waitForEvent('download')
+  await click(p, 'JSONを保存（1件）')
+  const file = JSON.parse(await readFile(await (await downloading).path(), 'utf8'))
+  assert.deepEqual(file.shortcuts, [{ group_name: '必殺技', title: '弱波動拳', word: '[hadou][lp]' }])
+  async function preview(data) {
+    const picker = p.waitForEvent('filechooser')
+    await click(p, 'インポート')
+    await (
+      await picker
+    ).setFiles({
+      name: 'test.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(data)),
+    })
+  }
+  await preview({ ...file, game_id: file.game_id + 1 })
+  await m.getByText(/ゲームが異なる/).waitFor()
+  await preview(file)
+  await m.getByText(/同一内容の自動スキップ 1件/).waitFor()
+  assert.equal(await m.getByRole('radio').count(), 0)
+  assert(await button(p, 'インポート（0件）').isDisabled())
+  await click(p, 'キャンセル')
+  const extra = { group_name: '別グループ', title: '中波動拳', word: '([hadou][mp],{name})' }
+  const changed = { ...file.shortcuts[0], word: '([hadou][lp],{name})' }
+  await preview({
+    ...file,
+    shortcuts: [
+      changed,
+      extra,
+      { ...extra, title: '重複' },
+      { ...changed, group_name: extra.group_name, title: '重複' },
+    ],
+  })
+  await m.getByText(/同名の候補が複数あるため自動スキップ 2件/).waitFor()
+  assert(await m.getByLabel(/既存のものを残す/).isChecked())
+  await click(p, 'インポート（1件）')
+  await button(p, '中波動拳を変更').waitFor()
+  await preview({ ...file, shortcuts: [changed] })
+  await m.getByLabel(/既存のものを上書き/).check()
+  await click(p, 'インポート（1件）')
+  await button(p, 'インポート').waitFor()
+  await click(p, '弱波動拳を変更')
+  assert.equal(await field('word').inputValue(), changed.word)
+  await click(p, 'キャンセル')
+  console.log('OK shortcut export, game check, identical, skip and overwrite')
   await click(p, '必殺技を上へ')
   await m.locator('.manageRow').first().filter({ hasText: '必殺技' }).waitFor()
   await click(p, '始動を変更')

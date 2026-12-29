@@ -109,12 +109,38 @@ try {
   const deletedNode = await create(a,r)
   const deletedCombo = await combo(deletedNode)
   const old = (await read(a,'combo_data?select=updated_at&combo_id=eq.'+deletedCombo))[0]
-  await rpc(a,'delete_combo',{p_combo_id:deletedCombo,p_updated_at:old.updated_at})
+  const post = (user,id) => rpc(user,'create_comment',{p_combo_id:id,p_content:'  コメント　'})
+  const list = (user,id) => rpc(user,'get_comments',{p_combo_id:id})
+  const erase = (user,id) => rpc(user,'delete_comment',{p_comment_id:id})
+  const [deleted,posted] = await Promise.allSettled([
+    rpc(a,'delete_combo',{p_combo_id:deletedCombo,p_updated_at:old.updated_at}),post(c,deletedCombo)
+  ])
+  assert.equal(deleted.status,'fulfilled')
+  if (posted.status==='rejected') assert.equal(posted.reason.message,'NOT_FOUND')
+  assert.deepEqual(await list(anon,deletedCombo),[])
+  await deny(post(c,deletedCombo),'NOT_FOUND')
   await drop(deletedNode,(await node(deletedNode)).updated_at)
   const deletedShortcut = await rpc(a,'create_shortcut',{p_title:'z',p_word:'z',p_group_name:'共通'})
   const version = (await read(a,'ui_shortcuts?shortcut_id=eq.'+deletedShortcut))[0].updated_at
   await rpc(a,'delete_shortcut',{p_shortcut_id:deletedShortcut,p_updated_at:version})
   const cid = await combo(r)
+  await deny(post(anon,cid))
+  await deny(post(d,cid),'ACCOUNT_NOT_REGISTERED')
+  const first = await post(c,cid)
+  await deny(erase(b,first),'FORBIDDEN')
+  assert.equal((await list(b,cid))[0].can_delete,false)
+  assert.equal((await list(c,cid))[0].can_delete,true)
+  await erase(c,first)
+  assert.deepEqual(await list(anon,cid),[])
+  const parallel = await Promise.allSettled(Array.from({length:4},()=>post(b,cid)))
+  assert.equal(parallel.filter(r=>r.status==='fulfilled').length,3)
+  assert.equal(parallel.find(r=>r.status==='rejected').reason.message,'RATE_LIMITED')
+  const visible = await list(anon,cid)
+  assert.equal(visible.length,3)
+  assert(visible.every(row=>!row.can_delete && row.content==='コメント'))
+  assert.deepEqual(Object.keys(visible[0]).sort(),['author_name','can_delete','comment_id','content','created_at'])
+  await erase(a,visible[0].comment_id)
+  console.log('OK comments: authorization, concurrent posting, delete race')
   const combos = 'combo_data?select=combo_id,tree_nodes!inner(node_id)&combo_id=eq.'+cid
   const shortcuts = 'ui_shortcuts?shortcut_id=eq.'+shortcut
   for (const user of [anon,c]) {
@@ -122,7 +148,7 @@ try {
       'combo_data?select=combo_id&combo_id=eq.'+deletedCombo,'ui_shortcuts?shortcut_id=eq.'+deletedShortcut]) {
       assert.equal((await read(user,query)).length,0)
     }
-    for (const table of ['user_accounts','tree_nodes','combo_data','user_credentials','tree_nodes_history','combo_data_history']) {
+    for (const table of ['user_accounts','tree_nodes','combo_data','comment_data','user_credentials','tree_nodes_history','combo_data_history']) {
       await deny(read(user,table+'?select=*'))
     }
     await deny(read(user,'combo_data?select=combo_id,tree_nodes(deleted_at)'))
@@ -147,12 +173,18 @@ try {
   await compete(remove(b),b,r)
   await deny(create(b,r),'ACCOUNT_INACTIVE')
   await deny(register(b),'ACCOUNT_INACTIVE')
+  await deny(post(b,cid),'ACCOUNT_INACTIVE')
+  const former = await list(anon,cid)
+  assert.equal(former.length,2)
+  assert(former.every(row=>row.author_name==='退会済みユーザー'))
   await deny(grant(a,editor),'INVALID_INPUT')
   assert.equal((await read(a,'user_permissions')).length,0)
   await revoke(editor)
   await grant(a,third)
   await compete(remove(a),c,r)
   await deny(create(c,r),'NOT_FOUND')
+  await deny(post(c,cid),'NOT_FOUND')
+  assert.deepEqual(await list(anon,cid),[])
   for (const user of [anon,c]) {
     for (const query of [combos,shortcuts,'tree_nodes?select=node_id&owner_id=eq.'+owner,'user_accounts?select=uid&uid=eq.'+owner]) {
       assert.equal((await read(user,query)).length,0)

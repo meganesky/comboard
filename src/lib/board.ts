@@ -21,6 +21,10 @@ export type Shortcut = Pick<
   'shortcut_id' | 'title' | 'word' | 'group_name' | 'priority' | 'updated_at'
 >
 
+export function expandShortcut(word: string, title: string) {
+  return word.replaceAll('{name}', () => title)
+}
+
 export function shortcutGroups(items: Shortcut[] = []) {
   const groups = new Map<string, Shortcut[]>([['共通', []]])
   for (const item of [...items].sort(
@@ -36,6 +40,7 @@ export type Board = {
   shortcuts?: Shortcut[]
   defaultGroups?: string[]
   account: Version & Pick<Row<'user_accounts'>, 'user_name' | 'page_title' | 'page_desc' | 'header_str'>
+  gameId?: number
   game: string
   nodes: Branch[]
   combos: Combo[]

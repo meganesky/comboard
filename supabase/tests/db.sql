@@ -19,7 +19,7 @@ declare
     r record;
     role_name text;
 begin
-    assert (select count(*) = 14 and bool_and(relrowsecurity) from pg_class
+    assert (select count(*) = 15 and bool_and(relrowsecurity) from pg_class
         where relnamespace = 'public'::regnamespace and relkind = 'r');
     foreach role_name in array array['anon','authenticated'] loop
         for r in select oid, relkind from pg_class where relnamespace = 'public'::regnamespace loop
@@ -33,7 +33,7 @@ begin
     for r in select * from pg_proc where pronamespace = 'public'::regnamespace loop
         assert r.proowner = 'postgres'::regrole;
         assert coalesce('search_path=""' = any(r.proconfig),false);
-        assert has_function_privilege('anon',r.oid,'EXECUTE') = (r.proname = 'is_active_user');
+        assert has_function_privilege('anon',r.oid,'EXECUTE') = (r.proname in ('is_active_user','get_comments'));
         assert has_function_privilege('service_role',r.oid,'EXECUTE') =
             (r.proname ~ '^guest_' or r.proname in ('set_common_password','consume_rate_limit'));
         assert has_function_privilege('authenticated',r.oid,'EXECUTE') =
@@ -86,7 +86,7 @@ $$;
 select game_id as game from public.game_master where game_name='ストリートファイター6' \gset
 do $$
 begin
-    assert (select count(*)=26 from public.game_dict_master
+    assert (select count(*)=30 from public.game_dict_master
         where dest_image='/images/commands/sf6/' || source_word || '.png');
 end;
 $$;
@@ -94,8 +94,8 @@ update public.game_dict_master set dest_word='変更済', dest_image='/custom.pn
 \ir ../seed.sql
 do $$
 begin
-    assert (select count(*)=26 from public.default_button_master);
-    assert (select count(*)=26 from public.game_dict_master);
+    assert (select count(*)=30 from public.default_button_master);
+    assert (select count(*)=30 from public.game_dict_master);
     assert exists(select 1 from public.game_dict_master where source_word='lp' and dest_word='変更済' and dest_image='/custom.png');
 end;
 $$;
@@ -188,6 +188,65 @@ select public.update_tree_node(:n,'edited','[mp]',false,:'nt') as edit_time \gse
 select public.update_tree_node(:n,'edited','[mp]',false,:'edit_time');
 select public.move_tree_node(:n,:m,:'edit_time');
 select public.create_combo(:child,'combo','',null,null) as c \gset
+-- 同時刻の21件から最新20件を選び、削除後に21番目が繰り上がる。
+reset role;
+savepoint comment_cases;
+insert into public.comment_data(combo_id,author_id,content,created_at)
+select :c,:editor,i::text,now()-interval '1 hour' from generate_series(1,21) i;
+select comment_id as tenth from public.comment_data where combo_id=:c and content='10' \gset
+set local request.jwt.claim.sub = :'missing';
+set local role anon;
+select pg_temp.reject('select * from public.comment_data','42501');
+select 1/(count(*)=20 and bool_and(not can_delete) and min(content::int)=2)::int from public.get_comments(:c);
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = :'a';
+select public.delete_comment(:tenth);
+select public.delete_comment(:tenth);
+select 1/(count(*)=20 and bool_and(can_delete) and bool_or(content='1') and bool_and(content<>'10'))::int
+from public.get_comments(:c);
+reset role;
+select 1/(count(*)=21)::int from public.comment_data where combo_id=:c;
+update public.user_accounts set comment_display_limit=1,comment_retention_days=2 where uid=:owner;
+select 1/(count(*)=1 and min(content)='21')::int from public.get_comments(:c);
+update public.comment_data set created_at=now()-interval '48 hours' where combo_id=:c and content in ('21','10');
+select 1/(count(*)=1 and min(content)='20')::int from public.get_comments(:c);
+select pg_temp.reject(format('update public.user_accounts set comment_display_limit=101 where uid=%s',:owner),'23514');
+select pg_temp.reject(format('update public.user_accounts set comment_retention_days=0 where uid=%s',:owner),'23514');
+update public.tree_nodes set deleted_at=now() where node_id=:child;
+select 1/(count(*)=0)::int from public.get_comments(:c);
+select pg_temp.reject(format('select public.create_comment(%s,''bad'')',:c),'NOT_FOUND');
+-- 検証用にスケジュール済みSQLを同一トランザクションで2回実行する。
+do $$
+declare cleanup text;
+begin
+    select command into strict cleanup from cron.job
+    where jobname='comboard-comment-cleanup' and active and schedule='0 19 * * *';
+    execute cleanup;
+    execute cleanup;
+end;
+$$;
+select 1/(count(*)=19 and bool_and(content not in ('21','10')))::int from public.comment_data where combo_id=:c;
+-- 各上限で拒否した際、別の枠の加算もロールバックする。
+update public.tree_nodes set deleted_at=null where node_id=:child;
+insert into public.rate_limits(scope,target_key,attempt_count,window_start) values
+    ('comment_global','all',300,clock_timestamp()),
+    ('comment_page',:owner::text,60,clock_timestamp()),
+    ('comment_author',:owner::text,10,clock_timestamp());
+select pg_temp.reject(format('select public.create_comment(%s,''x'')',:c),'RATE_LIMITED');
+update public.rate_limits set attempt_count=1 where scope='comment_global';
+select pg_temp.reject(format('select public.create_comment(%s,''x'')',:c),'RATE_LIMITED');
+update public.rate_limits set attempt_count=1 where scope='comment_page';
+select pg_temp.reject(format('select public.create_comment(%s,''x'')',:c),'RATE_LIMITED');
+select 1/(attempt_count=1)::int from public.rate_limits where scope='comment_global';
+update public.rate_limits set window_start=now()-interval '61 seconds' where scope='comment_author';
+select public.create_comment(:c,'ok');
+select 1/(attempt_count=1)::int from public.rate_limits where scope='comment_author';
+rollback to comment_cases;
+set local role authenticated;
+select pg_temp.reject(format('select public.create_comment(%s,'' 　'')',:c),'INVALID_INPUT');
+select pg_temp.reject(format('select public.create_comment(%s,repeat(''あ'',501))',:c),'INVALID_INPUT');
+select public.create_comment(:c,repeat('あ',500));
 select updated_at as ct from public.combo_data where combo_id=:c \gset
 select pg_temp.reject(format('select public.update_combo(%s,''fail'','''',-1,null,%L)',:c,:'ct'),'INVALID_INPUT');
 select pg_temp.reject(format('select public.create_combo(%s,repeat(''x'',101),'''',null,null)',:child),'INVALID_INPUT');
@@ -197,16 +256,38 @@ select public.update_combo(:c,'combo',E'x\ny',0,null,:'changed');
 select public.move_combo(:c,:child,:'changed');
 select public.move_combo(:c,:n,:'changed') as moved \gset
 select public.create_combo(:n,'next','',null,null) as c2 \gset
+select 1/(count(*)=1 and char_length(min(content))=500)::int from public.get_comments(:c);
+select 1/(count(*)=0)::int from public.get_comments(:c2);
 select public.reorder_combo(:c,:c2,:'moved');
 select updated_at as ct from public.combo_data where combo_id=:c \gset
 select public.delete_combo(:c,:'ct');
 select public.delete_combo(:c,:'ct');
 select public.delete_combo(:c2,updated_at) from public.combo_data where combo_id=:c2;
+select 1/(count(*)=0)::int from public.get_comments(:c);
+select pg_temp.reject(format('select public.create_comment(%s,''bad'')',:c),'NOT_FOUND');
 select public.delete_tree_node(:child,updated_at) from public.tree_nodes where node_id=:child;
 select public.delete_tree_node(:n,updated_at) from public.tree_nodes where node_id=:n;
 select public.delete_tree_node(:n,null);
 select public.delete_combo(:c,null);
 select pg_temp.reject(format('select public.create_combo(%s,''x'','''',null,null)',:n),'NOT_FOUND');
+-- 一括登録は配列順に追加し、1件でも失敗すれば先行する変更も戻す。
+select public.import_shortcuts(:game, '[
+  {"group_name":"取込","title":"a","word":"{name}"},
+  {"group_name":"取込","title":"b","word":"[lp]"}
+]');
+select 1 / (array_agg(title order by priority desc) = array['a','b'])::int
+from public.ui_shortcuts where group_name='取込' and owner_id=:owner;
+select jsonb_build_object('shortcut_id',shortcut_id,'updated_at',updated_at,
+    'title',title,'group_name',group_name,'word','[hp]') as change
+from public.ui_shortcuts where owner_id=:owner and group_name='取込' and title='a' \gset
+select pg_temp.reject(format('select public.import_shortcuts(%s,%L)',:game,
+    jsonb_build_array(:'change'::jsonb, '{"group_name":"取込","title":"c","word":" "}'::jsonb)), 'INVALID_INPUT');
+select 1 / (word='{name}')::int from public.ui_shortcuts where shortcut_id=(:'change'::jsonb->>'shortcut_id')::bigint;
+select public.import_shortcuts(:game,jsonb_build_array(:'change'::jsonb));
+select pg_temp.reject(format('select public.import_shortcuts(%s,%L)',:game,
+    jsonb_build_array('{"group_name":"取込","title":"c","word":"[lp]"}'::jsonb, :'change'::jsonb)), 'CONFLICT');
+select 1 / (count(*)=0)::int from public.ui_shortcuts where owner_id=:owner and group_name='取込' and title='c';
+select pg_temp.reject(format('select public.import_shortcuts(%s,%L)',-1,jsonb_build_array(:'change'::jsonb)), 'INVALID_INPUT');
 select public.create_shortcut('x','[lp]','共通') as s \gset
 select public.create_shortcut('y','[mp]','共通') as s2 \gset
 select public.reorder_shortcut(:s,:s2,updated_at) from public.ui_shortcuts where shortcut_id=:s;

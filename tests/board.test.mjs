@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { authorName, dictionary, inherit, makeTree, pageId, parse } from '../src/lib/board.ts'
+import { authorName, dictionary, expandShortcut, inherit, makeTree, pageId, parse } from '../src/lib/board.ts'
 import { demo } from '../src/lib/demo.ts'
 
 const tree = makeTree(demo.nodes, demo.combos)
@@ -77,8 +77,8 @@ test('UIDは安全な正整数に限定', () => {
   assert.equal(pageId('123'), 123)
   for (const id of ['1e5', '-1', '0', '9007199254740992', ['1', '2']]) assert.equal(pageId(id), null)
 })
-test('同梱コマンド画像は全26件と区切りのPNG', () => {
-  assert.equal(dict.size, 26)
+test('同梱コマンド画像は全30件と区切りのPNG', () => {
+  assert.equal(dict.size, 30)
   for (const src of [
     ...demo.entries.map((e) => e.dest_image),
     '/images/commands/common/separator.png',
@@ -93,4 +93,10 @@ test('作成者名が未設定のときだけ公開UIDで補う', () => {
   assert.equal(authorName(null, 123), 'NoName123')
   assert.equal(authorName('プレイヤー', 123), 'プレイヤー')
   assert.equal(authorName(null, null), null)
+})
+
+test('ショートカットのボタン名を全箇所に一度だけ展開する', () => {
+  assert.equal(expandShortcut('([hadou][lp],{name})', '弱波動拳'), '([hadou][lp],弱波動拳)')
+  assert.equal(expandShortcut('{name}/{name}', '$&{name}'), '$&{name}/$&{name}')
+  assert.equal(expandShortcut('[hp]', '強'), '[hp]')
 })

@@ -950,3 +950,99 @@ fieldset:disabled button {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.comments {
+  margin-top: 14px;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.commentBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.comments button {
+  min-height: 34px;
+}
+.comments textarea {
+  display: block;
+  margin: 8px 0;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--ink);
+  width: 100%;
+  resize: vertical;
+  font-size: 16px;
+}
+.comments textarea:focus {
+  outline: 2px solid var(--blue);
+}
+.comments button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.comments li {
+  border-top: 1px solid var(--edge);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+}
+.comments li button {
+  flex: none;
+}
+.comments p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+.comments li p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+}
+.commentByline {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: calc(100% - 3em);
+  white-space: nowrap;
+}
+.commentByline strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.commentByline time {
+  color: var(--muted);
+  flex: none;
+  white-space: pre;
+  font-size: 12px;
+}
+.comments a {
+  text-decoration: underline;
+}
+.comments .over,
+.comments [role='alert'],
+.comments li button {
+  color: #ad2c34;
+}
+
+.management .transfer {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.management .transfer .carry input {
+  flex: none;
+  width: 17px;
+  padding: 0;
+}

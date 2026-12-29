@@ -24,6 +24,11 @@ export async function manage(form: FormData) {
           return db.rpc('grant_editor', { p_editor_id: id('editor') })
         case 'revoke':
           return db.rpc('revoke_editor', { p_editor_id: id('editor') })
+        case 'import':
+          return db.rpc('import_shortcuts', {
+            p_game_id: id('game'),
+            p_items: JSON.parse(text('items', 950000, true)),
+          })
         case 'create':
           return db.rpc('create_shortcut', fields())
         case 'update':

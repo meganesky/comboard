@@ -58,6 +58,14 @@ async function run() {
     await save()
     await click('コンボ')
     await field('title').fill('combo1')
+    await click('入力 p')
+    await click('入力 k')
+    assert.equal(await field('command').inputValue(), '[p][k]')
+    for (const key of ['p', 'k']) {
+      const image = modal.locator('.preview img[src$="/' + key + '.png"]')
+      assert.equal(await image.evaluate(async (img) => { await img.decode(); return img.naturalWidth }), 96)
+    }
+    await field('command').fill('')
     await click('入力 hp')
     await field('damage').fill('0')
     assert.equal(await modal.locator('.preview img').count(), 3)
@@ -107,6 +115,14 @@ async function run() {
     console.log('conflict OK')
     await p.setViewportSize({ width: 375, height: 800 })
     await click('newを編集')
+    await field('command').fill('')
+    await click('入力 ppp')
+    await click('入力 kkk')
+    assert.equal(await field('command').inputValue(), '[ppp][kkk]')
+    for (const key of ['ppp', 'kkk']) {
+      const image = modal.locator('.preview img[src$="/' + key + '.png"]')
+      assert.equal(await image.evaluate(async (img) => { await img.decode(); return img.naturalWidth }), 252)
+    }
     assert(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth))
     await click('削除')
     await save('削除する')

@@ -1,6 +1,6 @@
 # データベース設計
 
-PostgreSQL / Supabase。公開スキーマ public にアプリ14テーブルを置く。秘密テーブルは分離し、GRANTでクライアントから直接閲覧不可にする。RLS・RPCは SECURITY.md と RPC.md を参照。
+PostgreSQL / Supabase。公開スキーマ public にアプリ15テーブルを置く。秘密テーブルは分離し、GRANTでクライアントから直接閲覧不可にする。RLS・RPCは SECURITY.md と RPC.md を参照。
 
 ## 1. 共通ルール
 
@@ -27,6 +27,7 @@ PostgreSQL / Supabase。公開スキーマ public にアプリ14テーブルを�
 | user_permissions | ユーザー間の編集権 |
 | tree_nodes | ツリー構造・継承 |
 | combo_data | コンボの現在データ |
+| comment_data | コンボごとの短期コメント |
 | tree_nodes_history | ノードの過去スナップショット |
 | combo_data_history | コンボの過去スナップショット |
 | ui_dict | 所有者別の表示辞書 |
@@ -46,6 +47,8 @@ erDiagram
     user_accounts ||--o{ tree_nodes : owns
     tree_nodes o|--o{ tree_nodes : parent
     tree_nodes ||--o{ combo_data : contains
+    combo_data ||--o{ comment_data : comments
+    user_accounts ||--o{ comment_data : author
     tree_nodes ||--o{ tree_nodes_history : history
     combo_data ||--o{ combo_data_history : history
     user_accounts ||--o{ ui_dict : overrides
@@ -95,6 +98,8 @@ game_idを重複保存しない。辞書から取得する。operation_type の�
 |---|---|
 | uid | bigint identity PK (公開URLのID) |
 | user_name | text COLLATE "C" UNIQUE、前後の空白除去後1〜30文字。移行前の未設定行のみNULL。初回設定後は変更不可、論理削除後も予約。 |
+| comment_display_limit | integer NOT NULL DEFAULT 20、1〜100 |
+| comment_retention_days | integer NOT NULL DEFAULT 30、1〜90 |
 | game_id | bigint NOT NULL FK game_master |
 | page_title | text NOT NULL DEFAULT 'ComBoard'、非空、100文字上限 |
 | page_desc | text NOT NULL DEFAULT ''、4000文字上限 |
@@ -228,3 +233,7 @@ INDEX(owner_id)。グループ内並べ替え。node_idは持たない。専用�
 ## rate_limits
 
 主キーは (scope text, target_key text)。attempt_count integer と window_start timestamptz を含む全列が NOT NULL。対象ごとに現在の期間だけを保持し、時間切れ後の最初の操作で開始時刻と回数を上書きする。IPを含むキーはHMAC化する。利用者以外や全体の枠も扱うためアカウントへの外部キーは設けない。pg_cronで毎日18:00 UTCに開始から24時間を超えた行を削除する。日次実行なので保持期間は通常最大約48時間。
+
+## comment_data
+
+comment_id（bigint identity PK）、combo_id（combo_dataへのFK）、author_id（user_accountsへのFK）、content（前後空白除去後1〜500文字）、created_at（timestamptz）、deleted_at（timestamptz、論理削除時のみ）。両FKはON DELETE RESTRICT。ページ所有者はコンボの所属から取得する。未削除行だけを (combo_id, created_at DESC, comment_id DESC) で索引化する。削除済みも含め投稿日時から所有ページの保持日数を経過した行を毎日19時UTC（日本時間翌4時）にpg_cronで物理削除。親の削除状況は掃除に影響しない。

@@ -17,7 +17,7 @@ Supabase Auth (Google OAuth) を用いる。ログイン済みかどうかと、
 
 ## 2. GRANT（テーブル・カラム）とRLS（行）
 
-全14テーブルで RLS を有効化。anon/authenticated/PUBLICへの既存の権限とデフォルト権限を確認し、アプリテーブルに付いた不要な権限を明示的に取り消す。以下のSELECTのみ付与。直接のINSERT/UPDATE/DELETE/TRUNCATEおよびシーケンス使用権は付与しない。削除済みの行もGRANTだけでは隠れないためRLSと組み合わせる。
+全15テーブルで RLS を有効化。anon/authenticated/PUBLICへの既存の権限とデフォルト権限を確認し、アプリテーブルに付いた不要な権限を明示的に取り消す。以下のSELECTのみ付与。直接のINSERT/UPDATE/DELETE/TRUNCATEおよびシーケンス使用権は付与しない。削除済みの行もGRANTだけでは隠れないためRLSと組み合わせる。
 
 | テーブル | anon | authenticated |
 |---|---|---|
@@ -122,3 +122,7 @@ sequenceDiagram
 - Supabase Row Level Security: https://supabase.com/docs/guides/database/postgres/row-level-security
 - OWASP Password Storage Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - 認証・キー・SSRは導入するバージョンの公式ドキュメントを参照すること。上記RLS/ロック設計は実装・テストを要する。
+
+## コメント
+
+comment_data はRLS有効、直接アクセス不可。公開取得RPCは有効なコンボ・ノード・所有者を確認し、退会者の名前とUIDを公開しない。投稿と削除はauthenticated専用でDB内で有効な登録者か再検証する。委任・共有パスワードはコメント管理権限を与えない。投稿制限はRPC内で適用する。

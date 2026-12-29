@@ -1,4 +1,4 @@
-# ComBoard（段階4・ローカル）
+# ComBoard
 
 格闘ゲームのコンボを整理・共有するサービス。名前は Combo と Board に由来する。
 
@@ -15,7 +15,13 @@ WSLで初回に `npm ci`、続いて `npm run dev`。http://localhost:3000/ で�
 - 共有ボタンはページのURL、各カードのコピーは継承後のコマンド原文をコピーする。選択ノードはURLに含めない。
 - `[2][lp]` は順番に表示し、`[lp+lk]` は同時押し、`>` は区切り、`([hadou][hp],波動拳)` は技名付き。技名は一段のみ。空の継承要素は飛ばし、非空の要素を ` > ` で連結する。画像が使えない場合は辞書の文字を表示する。
 - ローカルDBの確認は下の起動・移行・シード手順を済ませ、Supabaseを起動したまま `npm run demo:db` を実行する。実行ごとにダミー所有者とページが1組増える。既存の開発サーバーを停止し、`npm run dev:local` で起動して、出力された `/?id=公開UID` を開く。次回からは同じUIDを再利用できる。接続先は127.0.0.1:54321に限定し、CLIから取得した公開キーでアクセスする。通常の `npm run dev` でDBを使う場合だけ、.env.exampleを参考にローカル公開キーを.env.localで指定する。
-- `npm test` で継承・順序・記法・UID・画像などを検証する。コメント、本番接続は未実装。
+- `npm test` で継承・順序・記法・UID・画像などを検証する。サンプルではコメント欄を表示しない。
+
+## コンボのコメント（ローカル確認）
+
+未適用のマイグレーションをローカルに適用し（`npx supabase migration up --local`）、`npm run dev:local` で起動する。実データのページ（`/?id=公開UID`）でコンボの「コメント」を開く。公開閲覧と再取得は「更新」、投稿には有効なComBoardアカウントが必要。設定の初期値は最新20件、投稿から30日。表示上限を超えた投稿は期限まで保持し、削除時に繰り上げる。本文は改行可能なプレーンテキストで、前後の空白を除いて最大500文字。投稿者とページ所有者は削除可能。
+
+`npm run test:comments` は所有者テストと同じ環境で、ダミー2人と匿名のモバイル画面から投稿、削除、再取得を確認する。終了時に両アカウントの論理削除を試みる。コメントは期限までDBに残る。本番にはテストデータを移さず、未適用のマイグレーションを承認後に適用してからWebを更新する。
 
 ## Googleログインと所有者編集
 
@@ -118,7 +124,7 @@ DBリセット不要。テストは初期マスターのみの専用環境を想
 
 参考：[Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)、[RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)、[関数と権限](https://supabase.com/docs/guides/database/functions)、[Next.js](https://nextjs.org/docs/app/getting-started/installation)
 
-## 本番環境の準備（未デプロイ）
+## 本番環境（α版）
 
 [ER図とテーブル定義](DATABASE.md)・[公開前チェック](TEST.md)・[認証と権限](SECURITY.md)
 
@@ -133,7 +139,7 @@ DBリセット不要。テストは初期マスターのみの専用環境を想
 1. ホスティング、費用、リージョン、バックアップと復元手順を決める。DBの対象プロジェクトとマイグレーション差分をレビューする。ローカルのダンプやテスト用アカウントを持ち込まない。
 2. 承認後に新規DBへマイグレーションを順に適用し、初期データは supabase/seed.sql のみを使用する。ローカル用のリセットやテストを本番に実行しない。
 3. [Google OAuth](https://supabase.com/docs/guides/auth/social-login/auth-google) のコールバックに本番Supabaseの /auth/v1/callback を指定し、Googleの認証情報はSupabase Auth側で設定する。[Site URLと許可リスト](https://supabase.com/docs/guides/auth/redirect-urls) は正規URLとその /auth/callback に限定する。
-4. 本番用の環境変数を設定し、npm ci、npm run build でビルドする。共有パスワード編集は本番では停止中。ローカルの秘密キーや共有編集フラグは設定しない。
+4. 本番用の環境変数を設定し、npm ci、npm run build でビルドする。共有パスワード編集は環境変数で明示的に有効化する。ローカルの秘密キーや共有編集フラグは設定しない。
 5. 一般公開の前に認証コードや秘密がログに残らないこと、匿名閲覧、ログイン、登録、権限委任と取消、ログアウト、HTTPS、セッション更新、キャッシュの分離を実際のURLで確認する。
 
 ### 共有編集の公開条件

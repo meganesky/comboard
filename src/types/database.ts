@@ -51,6 +51,32 @@ isOneToOne: false
       referencedColumns: ["node_id"]
     }
                   ]
+                },"comment_data": {
+                  Row: {
+                    "author_id": number,"combo_id": number,"comment_id": number,"content": string,"created_at": string,"deleted_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id": number,"combo_id": number,"comment_id"?: never,"content": string,"created_at"?: string,"deleted_at"?: string | null
+                  }
+                  Update: {
+                    "author_id"?: number,"combo_id"?: number,"comment_id"?: never,"content"?: string,"created_at"?: string,"deleted_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comment_data_author_id_fk"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "user_accounts"
+      referencedColumns: ["uid"]
+    },{
+      foreignKeyName: "comment_data_combo_id_fk"
+      columns: ["combo_id"]
+isOneToOne: false
+      referencedRelation: "combo_data"
+      referencedColumns: ["combo_id"]
+    }
+                  ]
                 },"default_button_master": {
                   Row: {
                     "btn_id": number,"dict_id": number,"operation_type": number,"priority": number
@@ -239,14 +265,14 @@ isOneToOne: false
                   ]
                 },"user_accounts": {
                   Row: {
-                    "created_at": string,"deleted_at": string | null,"game_id": number,"header_str": string,"page_desc": string,"page_title": string,"uid": number,"updated_at": string,"user_name": string | null
+                    "comment_display_limit": number,"comment_retention_days": number,"created_at": string,"deleted_at": string | null,"game_id": number,"header_str": string,"page_desc": string,"page_title": string,"uid": number,"updated_at": string,"user_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"deleted_at"?: string | null,"game_id": number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string,"user_name"?: string | null
+                    "comment_display_limit"?: number,"comment_retention_days"?: number,"created_at"?: string,"deleted_at"?: string | null,"game_id": number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string,"user_name"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"deleted_at"?: string | null,"game_id"?: number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string,"user_name"?: string | null
+                    "comment_display_limit"?: number,"comment_retention_days"?: number,"created_at"?: string,"deleted_at"?: string | null,"game_id"?: number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string,"user_name"?: string | null
                   }
                   Relationships: [
                     {
@@ -315,6 +341,9 @@ isOneToOne: false
 "create_combo":
 { Args: { "p_combo_text": string,"p_damage": number,"p_description": string,"p_node_id": number,"p_title": string }; Returns: number
                            },
+"create_comment":
+{ Args: { "p_combo_id": number,"p_content": string }; Returns: number
+                           },
 "create_shortcut":
 { Args: { "p_group_name": string,"p_title": string,"p_word": string }; Returns: number
                            },
@@ -327,6 +356,9 @@ isOneToOne: false
 "delete_combo":
 { Args: { "p_combo_id": number,"p_updated_at": string }; Returns: undefined
                            },
+"delete_comment":
+{ Args: { "p_comment_id": number }; Returns: undefined
+                           },
 "delete_shortcut":
 { Args: { "p_shortcut_id": number,"p_updated_at": string }; Returns: undefined
                            },
@@ -336,6 +368,11 @@ isOneToOne: false
 "get_account_status":
 { Args: Record<PropertyKey, never>; Returns: {
               "status": string,"uid": number
+            }[]
+                           },
+"get_comments":
+{ Args: { "p_combo_id": number }; Returns: {
+              "author_name": string,"can_delete": boolean,"comment_id": number,"content": string,"created_at": string
             }[]
                            },
 "get_my_uid":
@@ -374,6 +411,9 @@ isOneToOne: false
 "guest_update_tree_node":
 { Args: { "p_common_combo_text": string,"p_expected_hash": string,"p_inherit_command": boolean,"p_node_id": number,"p_title": string,"p_updated_at": string }; Returns: string
                            },
+"import_shortcuts":
+{ Args: { "p_game_id": number,"p_items": Json }; Returns: undefined
+                           },
 "is_active_user":
 { Args: { "p_uid": number }; Returns: boolean
                            },
@@ -385,6 +425,12 @@ isOneToOne: false
                            },
 "memo_authorize":
 { Args: { "p_expected_hash": string,"p_guest": boolean,"p_owner": number }; Returns: undefined
+                           },
+"memo_comment_limit":
+{ Args: { "p_actor": number,"p_combo": number,"p_owner": number }; Returns: undefined
+                           },
+"memo_comment_owner":
+{ Args: { "p_actor": number,"p_combo_id": number }; Returns: number
                            },
 "memo_create_combo":
 { Args: { "p_combo_text": string,"p_damage": number,"p_description": string,"p_expected_hash": string,"p_guest": boolean,"p_node_id": number,"p_title": string }; Returns: number

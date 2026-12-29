@@ -30,7 +30,9 @@ begin
         ('yoga','←↙↓↘→',2,-19), ('gyakuyoga','→↘↓↙←',2,-20),
         ('pp','PP',3,-21), ('kk','KK',3,-22),
         ('360','一回転',2,-23), ('charge28','下溜め上',2,-24),
-        ('charge46','後ろ溜め前',2,-25)
+        ('charge46','後ろ溜め前',2,-25),
+        ('p','P',1,-26), ('k','K',1,-27),
+        ('ppp','PPP',3,-28), ('kkk','KKK',3,-29)
     ) as entries(src, dest, category, rank_value) loop
         insert into public.game_dict_master (game_id, source_word, dest_word, dest_image)
         values (v_game, r.src, r.dest, '/images/commands/sf6/' || r.src || '.png')

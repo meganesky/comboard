@@ -145,6 +145,9 @@ authenticated 所有者本人のみ、現在のauth.uid()からowner_idを導出
 | update_shortcut | p_shortcut_id, p_title, p_word, p_group_name, p_updated_at | updated_atを返す |
 | delete_shortcut | p_shortcut_id, p_updated_at | 論理削除 |
 | reorder_shortcut | p_shortcut_id, p_swap_shortcut_id, p_updated_at | グループ内で順序変更 |
+| import_shortcuts | p_game_id bigint, p_items jsonb | 確定した変更を一括保存。戻り値はvoid |
+
+import_shortcutsはプレビューで除外した行を受け取らない。所有者ロック後にゲームと各行のグループ名・ボタン名を再確認する。追加は一致0件、上書きは一致1件かつ画面が保持するshortcut_idとupdated_atの一致が必要。ファイル由来のIDや時刻は使わない。既存のupdate_shortcutとcreate_shortcutを同じトランザクション内で呼び、競合・入力エラーなら全変更を取り消す。
 
 グループ名はNOT NULL、空不可、初期値「共通」。新規・別グループへの変更はその(owner_id,group_name)の末尾。表示同値時はID ASC。削除再実行は認可後成功。履歴なし。辞書管理・履歴復元RPCは初期の対象にしない。
 
@@ -166,3 +169,7 @@ service_role専用。認証済み所有者の設定・変更は settings、対�
 | settings | 所有者5回、全体60回 |
 
 操作種別ごとに全体枠を共有するため、トランザクション単位のアドバイザリロックで短い判定処理だけを直列化する。全枠を通過したら0を返す。上限到達時は例外ブロック内の全加算を取り消し、最長の残り秒数を返す。HTTP 429とRetry-Afterで通知する。共有無効化は本人確認後に設定枠を使わず実行する。通常の閲覧とログイン済みの権限による編集は集計しない。
+
+## コメント
+
+get_comments(p_combo_id) は匿名・認証済み向け。所有者の設定で有効期間・最新件数を制限し、本文・投稿日時・コメントID・表示名・削除可否を返す。create_comment(p_combo_id,p_content) は新IDを返す。delete_comment(p_comment_id) は所有者または投稿者が論理削除し、認可後の再削除は成功。本文編集がないためバージョン引数は使わない。両更新は本人と所有者をUID順にロックして対象を再検証する。投稿はrate_limitsで60秒ごとに本人×コンボ3件、本人10件、ページ60件、全体300件。超過時は加算もロールバックする。

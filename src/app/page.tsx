@@ -67,6 +67,7 @@ export default async function Page({
       editors={permissions?.editors}
       owner={owner}
       signed={!!status}
+      canPost={status?.status === 'active'}
       key={String(id)}
       board={board}
       sample={id === undefined}

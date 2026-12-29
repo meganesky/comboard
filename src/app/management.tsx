@@ -1,6 +1,8 @@
 import { useRef, useState, useTransition } from 'react'
 import { ArrowUp, ArrowDown, Keyboard, Users, X } from 'lucide-react'
-import { shortcutGroups, dictionary, type Board, type Shortcut } from '../lib/board'
+import { expandShortcut, shortcutGroups, dictionary, type Board, type Shortcut } from '../lib/board'
+import { ImportPreview, TransferButtons } from './shortcut-transfer'
+import type { Entry } from '../lib/shortcut-file'
 import { Commands } from './commands'
 import { useRouter } from 'next/navigation'
 import { postShared } from '../lib/shared-client'
@@ -22,6 +24,9 @@ export function Management({
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab, setTab] = useState<'buttons' | 'permissions'>('buttons')
   const [selected, select] = useState<Shortcut>()
+  const [incoming, setIncoming] = useState<Entry[]>([])
+  const [copying, setCopying] = useState(false)
+  const [title, setTitle] = useState('')
   const [word, setWord] = useState('')
   const [error, setError] = useState('')
   const [busy, start] = useTransition()
@@ -29,8 +34,10 @@ export function Management({
   const candidates = new Set(['共通', ...(board.defaultGroups ?? []), ...groups.keys()])
   const [newGroup, setNewGroup] = useState(false)
   const [group, setGroup] = useState('共通')
-  function choose(item?: Shortcut) {
-    select(item)
+  function choose(item?: Shortcut, mode: 'edit' | 'copy' = 'edit') {
+    select(mode === 'copy' ? undefined : item)
+    setCopying(mode === 'copy')
+    setTitle(item?.title ?? '')
     setNewGroup(false)
     setGroup(item?.group_name ?? '共通')
     setWord(item?.word ?? '')
@@ -39,6 +46,7 @@ export function Management({
   }
   function open(next: typeof tab) {
     notify('')
+    setIncoming([])
     setTab(next)
     choose()
     dialog.current?.showModal()
@@ -60,6 +68,7 @@ export function Management({
           setError(error)
           return
         }
+        if (action === 'import') setIncoming([])
         choose()
         dialog.current?.querySelector('form')?.reset()
       } catch {
@@ -123,19 +132,54 @@ export function Management({
           </button>
         </div>
         <fieldset disabled={busy} className="panel">
-          {tab === 'buttons' ? (
+          {incoming.length ? (
+            <ImportPreview
+              entries={incoming}
+              current={board.shortcuts ?? []}
+              close={() => {
+                setIncoming([])
+                setError('')
+              }}
+              save={({ additions, conflicts }, overwrite) => {
+                const updates = overwrite
+                  ? conflicts.map(({ item, previous }) => ({
+                      ...item,
+                      shortcut_id: previous.shortcut_id,
+                      updated_at: previous.updated_at,
+                    }))
+                  : []
+                const form = new FormData()
+                form.set('game', String(board.gameId))
+                form.set('items', JSON.stringify([...updates, ...additions]))
+                submit('import', form)
+              }}
+            />
+          ) : tab === 'buttons' ? (
             <>
+              {board.gameId && !selected && !copying && !title && !word && (
+                <TransferButtons gameId={board.gameId} groups={groups} onFile={setIncoming} />
+              )}
               <form
-                key={selected?.shortcut_id ?? 'new'}
+                key={copying ? 'copy' : (selected?.shortcut_id ?? 'new')}
                 onSubmit={(e) => {
                   e.preventDefault()
                   submit(selected ? 'update' : 'create', new FormData(e.currentTarget), selected)
                 }}
               >
+                {copying && (
+                  <small role="status">複製中です。追加しても元のショートカットは変わりません。</small>
+                )}
                 <div className="fields">
                   <label>
                     ボタン名
-                    <input name="title" maxLength={50} required defaultValue={selected?.title} />
+                    <input
+                      name="title"
+                      maxLength={50}
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      autoFocus={copying}
+                    />
                   </label>
                   <div>
                     <label>
@@ -166,16 +210,20 @@ export function Management({
                     maxLength={4000}
                     value={word}
                     onChange={(e) => setWord(e.target.value)}
-                    placeholder="([hadou][hp],波動拳)"
+                    placeholder="([hadou][hp],{name})"
                   />
                 </label>
+                <small>{'{name}'} は挿入時にボタン名に置き換わります。</small>
                 {word && (
                   <div className="preview">
-                    <Commands input={word} dict={dictionary(board.entries)} />
+                    <Commands
+                      input={expandShortcut(word, title.trim())}
+                      dict={dictionary(board.entries)}
+                    />
                   </div>
                 )}
                 <div className="formActions">
-                  {selected && (
+                  {(selected || copying) && (
                     <button type="button" onClick={() => choose()}>
                       キャンセル
                     </button>
@@ -192,6 +240,13 @@ export function Management({
                     <div className="manageRow" key={item.shortcut_id}>
                       <button onClick={() => choose(item)} aria-label={item.title + 'を変更'}>
                         {item.title} <small>編集</small>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => choose(item, 'copy')}
+                        aria-label={item.title + 'を複製'}
+                      >
+                        複製
                       </button>
                       <button
                         aria-label={item.title + 'を上へ'}

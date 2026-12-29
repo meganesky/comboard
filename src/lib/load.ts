@@ -76,6 +76,7 @@ export async function loadBoard(uid: number): Promise<Board | null> {
     account,
     shortcuts,
     defaultGroups: defaultsForGroups.map((group) => group.group_name),
+    gameId,
     game: games[0].game_name,
     nodes,
     combos,
