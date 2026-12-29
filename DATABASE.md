@@ -1,6 +1,6 @@
 # データベース設計
 
-PostgreSQL / Supabase。公開スキーマ public にアプリ12テーブルを置く。秘密テーブルは分離し、GRANTでクライアントから直接閲覧不可にする。RLS・RPCは SECURITY.md と RPC.md を参照。
+PostgreSQL / Supabase。公開スキーマ public にアプリ13テーブルを置く。秘密テーブルは分離し、GRANTでクライアントから直接閲覧不可にする。RLS・RPCは SECURITY.md と RPC.md を参照。
 
 ## 1. 共通ルール
 
@@ -18,6 +18,7 @@ PostgreSQL / Supabase。公開スキーマ public にアプリ12テーブルを�
 | 名称 | 役割 |
 |---|---|
 | game_master | ゲームマスター |
+| default_shortcut_group_master | ゲーム別のショートカットグループ候補 |
 | game_dict_master | ゲームごとの表示辞書マスター |
 | default_button_master | デフォルト入力ボタンマスター |
 | user_accounts | 公開ページ・ユーザー管理 |
@@ -36,6 +37,7 @@ PostgreSQL / Supabase。公開スキーマ public にアプリ12テーブルを�
 erDiagram
     game_master ||--o{ user_accounts : game
     game_master ||--o{ game_dict_master : dictionary
+    game_master ||--o{ default_shortcut_group_master : groups
     game_dict_master ||--o| default_button_master : button
     user_accounts ||--|| user_credentials : credentials
     user_accounts ||--o{ user_permissions : owner
@@ -50,6 +52,9 @@ erDiagram
 ```
 
 ## 3. マスター
+
+### default_shortcut_group_master
+ゲーム別の入力候補。game_id（bigint、game_masterへの外部キー）とgroup_name（text、非空、50文字以内）の複合主キー。priority（integer、必須）の降順で表示する。「共通」はシステム固定。独自グループを許すためui_shortcutsからの外部キーは設けない。
 
 ### game_master
 | カラム | 型/制約 |
@@ -88,6 +93,7 @@ game_idを重複保存しない。辞書から取得する。operation_type の�
 | カラム | 型/制約 |
 |---|---|
 | uid | bigint identity PK (公開URLのID) |
+| user_name | text COLLATE "C" UNIQUE、前後の空白除去後1〜30文字。移行前の未設定行のみNULL。初回設定後は変更不可、論理削除後も予約。 |
 | game_id | bigint NOT NULL FK game_master |
 | page_title | text NOT NULL DEFAULT 'ComBoard'、非空、100文字上限 |
 | page_desc | text NOT NULL DEFAULT ''、4000文字上限 |
@@ -96,7 +102,7 @@ game_idを重複保存しない。辞書から取得する。operation_type の�
 | updated_at | timestamptz NOT NULL DEFAULT now() |
 | deleted_at | timestamptz NULL |
 
-追加インデックスは初期不要。削除はこの行を論理削除し、子データは維持。復元は将来。アカウントの変更時に game_id/uid を更新しない。
+ユーザー名の一意制約に伴うインデックスを使用。削除はこの行を論理削除し、子データは維持。復元は将来。アカウントの変更時に game_id/uid を更新しない。
 
 ### user_credentials
 | カラム | 型/制約 |
@@ -195,7 +201,7 @@ tree_nodes_history と combo_data_history はそれぞれ現在テーブルの�
 | owner_id | bigint NOT NULL FK user_accounts(uid) |
 | title | text NOT NULL 非空、50文字上限 |
 | word | text NOT NULL 非空、4000文字上限 |
-| group_name | text NOT NULL DEFAULT 'common'、非空、50文字上限 |
+| group_name | text NOT NULL DEFAULT '共通'、非空、50文字上限 |
 | priority | integer NOT NULL |
 | created_at | timestamptz NOT NULL DEFAULT now() |
 | updated_at | timestamptz NOT NULL DEFAULT now() |

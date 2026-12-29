@@ -16,8 +16,26 @@ export type Entry = Pick<
   Row<'game_dict_master'>,
   'source_word' | 'dest_word' | 'dest_image' | 'width' | 'height'
 >
+export type Shortcut = Pick<
+  Row<'ui_shortcuts'>,
+  'shortcut_id' | 'title' | 'word' | 'group_name' | 'priority' | 'updated_at'
+>
+
+export function shortcutGroups(items: Shortcut[] = []) {
+  const groups = new Map<string, Shortcut[]>([['共通', []]])
+  for (const item of [...items].sort(
+    (a, b) => b.priority - a.priority || a.shortcut_id - b.shortcut_id,
+  )) {
+    if (!groups.has(item.group_name)) groups.set(item.group_name, [])
+    groups.get(item.group_name)!.push(item)
+  }
+  return groups
+}
+
 export type Board = {
-  account: Version & Pick<Row<'user_accounts'>, 'page_title' | 'page_desc' | 'header_str'>
+  shortcuts?: Shortcut[]
+  defaultGroups?: string[]
+  account: Version & Pick<Row<'user_accounts'>, 'user_name' | 'page_title' | 'page_desc' | 'header_str'>
   game: string
   nodes: Branch[]
   combos: Combo[]
@@ -124,4 +142,8 @@ export function pageId(value: string | string[]) {
   return typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(+value)
     ? +value
     : null
+}
+
+export function authorName(name: string | null, uid: number | null) {
+  return name ?? (uid === null ? null : `NoName${uid}`)
 }

@@ -19,7 +19,7 @@ declare
     r record;
     role_name text;
 begin
-    assert (select count(*) = 12 and bool_and(relrowsecurity) from pg_class
+    assert (select count(*) = 13 and bool_and(relrowsecurity) from pg_class
         where relnamespace = 'public'::regnamespace and relkind = 'r');
     foreach role_name in array array['anon','authenticated'] loop
         for r in select oid, relkind from pg_class where relnamespace = 'public'::regnamespace loop
@@ -68,20 +68,38 @@ select pg_temp.reject(format('delete from public.game_master where game_id=%s',:
 select count(*) as before_count from public.user_accounts \gset
 select gen_random_uuid() as missing \gset
 set local request.jwt.claim.sub = :'missing';
-select pg_temp.reject(format('select public.register_account(%s)',:game),'23503');
+select pg_temp.reject(format('select public.register_account(%s, left(gen_random_uuid()::text,24))',:game),'23503');
 select 1/(count(*)=:before_count)::int from public.user_accounts;
 
 insert into auth.users(id) values (gen_random_uuid()) returning id as a \gset
 insert into auth.users(id) values (gen_random_uuid()) returning id as b \gset
+-- 移行前の未設定ユーザーと新規ユーザーで同名・変更・退会後の予約を検証。
+insert into auth.users(id) values (gen_random_uuid()) returning id as legacy \gset
+insert into public.user_accounts(game_id) values (:game) returning uid as old_uid \gset
+insert into public.user_credentials(uid,uuid) values (:old_uid, :'legacy');
+select left(gen_random_uuid()::text, 20) as suffix \gset
+set local role authenticated;
+set local request.jwt.claim.sub = :'legacy';
+select public.register_account(:game,'　Ab' || :'suffix' || ' ');
+select public.register_account(:game,'changed');
+select 1/(user_name='Ab' || :'suffix')::int from public.user_accounts where uid=:old_uid;
+select public.delete_account();
+set local request.jwt.claim.sub = :'b';
+select pg_temp.reject(format('select public.register_account(%s,%L)',:game,'  Ab' || :'suffix'),'23505');
+select pg_temp.reject(format('select public.register_account(%s,%L)',:game,'　 '),'INVALID_NAME');
+select pg_temp.reject(format('select public.register_account(%s,%L)',:game,repeat('あ',31)),'INVALID_NAME');
+reset role;
 set local role anon;
 select count(*) from public.game_dict_master;
+select 1/(count(*)=4 and array_agg(group_name order by priority desc) = array['通常技','特殊技','必殺技','スーパーアーツ'])::int
+from public.default_shortcut_group_master where game_id=:game;
 reset role;
 set local role authenticated;
 set local request.jwt.claim.sub = :'b';
-select public.register_account(:game) as editor \gset
+select public.register_account(:game,'ab' || :'suffix') as editor \gset
 select node_id as other from public.tree_nodes where owner_id=:editor \gset
 set local request.jwt.claim.sub = :'a';
-select public.register_account(:game) as owner \gset
+select public.register_account(:game,'Ａｂ' || :'suffix') as owner \gset
 select 1/(count(*)=1)::int from public.user_accounts where uid=:owner and page_title='ComBoard';
 select node_id as root from public.tree_nodes where owner_id=:owner \gset
 select updated_at as rt from public.tree_nodes where node_id=:root \gset
@@ -149,8 +167,8 @@ select public.delete_tree_node(:n,updated_at) from public.tree_nodes where node_
 select public.delete_tree_node(:n,null);
 select public.delete_combo(:c,null);
 select pg_temp.reject(format('select public.create_combo(%s,''x'','''',null,null)',:n),'NOT_FOUND');
-select public.create_shortcut('x','[lp]','common') as s \gset
-select public.create_shortcut('y','[mp]','common') as s2 \gset
+select public.create_shortcut('x','[lp]','共通') as s \gset
+select public.create_shortcut('y','[mp]','共通') as s2 \gset
 select public.reorder_shortcut(:s,:s2,updated_at) from public.ui_shortcuts where shortcut_id=:s;
 select public.update_shortcut(:s,'z','[hp]','other',updated_at) as st from public.ui_shortcuts where shortcut_id=:s \gset
 select pg_temp.reject(format('select public.reorder_shortcut(%s,%s,%L)',:s,:s2,:'st'),'INVALID_INPUT');

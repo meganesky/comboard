@@ -13,6 +13,11 @@ begin
         when no_data_found then insert into public.game_master (game_name) values (v_name) returning game_id into v_game;
     end;
 
+    insert into public.default_shortcut_group_master (game_id, group_name, priority) values
+        (v_game, '通常技', 90), (v_game, '特殊技', 80),
+        (v_game, '必殺技', 70), (v_game, 'スーパーアーツ', 60)
+    on conflict (game_id, group_name) do nothing;
+
     -- 方向0、攻撃1、特殊2、その他3。方向はテンキー配置順。
     for r in select * from (values
         ('7','↖',0,0), ('8','↑',0,-1), ('9','↗',0,-2),

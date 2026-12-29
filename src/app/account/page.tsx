@@ -2,6 +2,16 @@ import { accountStatus, authClient, localApp, localApi } from '../../lib/auth'
 import { headers } from 'next/headers'
 import { login, logout, register, disable } from './actions'
 
+function UserName() {
+  return (
+    <label>
+      公開ユーザー名（1〜30文字）
+      <input name="user_name" required autoComplete="off" />
+      <small>登録後は変更できません。退会後も同じ名前は使用できません。</small>
+    </label>
+  )
+}
+
 async function accountContent() {
   const client = await authClient()
   if (!client) return <p>ログインにはローカルSupabaseと npm run dev:local が必要です。</p>
@@ -42,9 +52,28 @@ async function accountContent() {
         {exit}
       </>
     )
-  if (status.status === 'active')
+  if (status.status === 'active') {
+    const { data: account } = await client
+      .from('user_accounts')
+      .select('user_name,game_id')
+      .eq('uid', status.uid)
+      .single()
+    if (!account) throw Error('Account unavailable')
+    if (account.user_name === null)
+      return (
+        <>
+          <form action={register}>
+            <h2>ユーザー名を設定</h2>
+            <input type="hidden" name="game" value={account.game_id} />
+            <UserName />
+            <button className="share">ユーザー名を確定</button>
+          </form>
+          {exit}
+        </>
+      )
     return (
       <>
+        <p>ユーザー名　{account.user_name}</p>
         <p>公開UID　{status.uid}</p>
         <a className="share" href={'/?id=' + status.uid}>
           自分のページを開く
@@ -63,6 +92,7 @@ async function accountContent() {
         </details>
       </>
     )
+  }
   const { data: games, error } = await client
     .from('game_master')
     .select('game_id,game_name')
@@ -72,6 +102,7 @@ async function accountContent() {
       <form action={register}>
         <h2>公開ページを作成</h2>
         <p>登録後にゲームは変更できません。ページは誰でも閲覧できます。</p>
+        <UserName />
         <label>
           ゲーム
           <select name="game" required>
@@ -110,11 +141,15 @@ export default async function AccountPage({
       <h1>アカウント</h1>
       {error && (
         <p role="alert">
-          {error === 'confirm'
-            ? '確認の入力を確認してください。'
-            : error === 'game'
-              ? '登録できませんでした。ゲームを選び直してください。'
-              : '認証できませんでした。もう一度お試しください。'}
+          {error === 'taken'
+            ? 'このユーザー名は使用できません。別の名前を入力してください。'
+            : error === 'name'
+              ? '前後の空白を除いて1〜30文字で入力してください。'
+              : error === 'confirm'
+                ? '確認の入力を確認してください。'
+                : error === 'game'
+                  ? '登録できませんでした。ゲームを選び直してください。'
+                  : '認証できませんでした。もう一度お試しください。'}
         </p>
       )}
       {content}

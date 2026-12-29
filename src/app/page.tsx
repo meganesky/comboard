@@ -2,7 +2,8 @@ import Markdown from 'react-markdown'
 import { makeTree, pageId, type Board } from '../lib/board'
 import { demo } from '../lib/demo'
 import { loadBoard } from '../lib/load'
-import { accountStatus } from '../lib/auth'
+import { accountStatus, signedIn } from '../lib/auth'
+import { sharedPolicy } from '../lib/server/shared'
 import Viewer from './viewer'
 
 function Unavailable({ failed = false }) {
@@ -14,6 +15,24 @@ function Unavailable({ failed = false }) {
       <a href="/">サンプルを見る</a>
     </main>
   )
+}
+
+// RLSは有効な当事者だけを返す。所有者以外には他の編集者のUIDを渡さない。
+async function access(uid: number, actor: number) {
+  const db = await signedIn()
+  if (!db) return null
+  const owner = actor === uid
+  const editors: number[] = []
+  for (let offset = 0; ; offset += 500) {
+    const query = db.from('user_permissions').select('editor_id').eq('owner_id', uid).order('editor_id')
+    const { data, error } = await (owner
+      ? query.range(offset, offset + 499)
+      : query.eq('editor_id', actor))
+    if (error) return null
+    if (!owner) return { delegated: data.length > 0, editors: [] }
+    editors.push(...data.map((row) => row.editor_id).filter(Number.isSafeInteger))
+    if (data.length < 500) return { delegated: false, editors }
+  }
 }
 
 export default async function Page({
@@ -37,8 +56,21 @@ export default async function Page({
   // 認証の確認に失敗した場合も公開閲覧は継続する。
   const status = await accountStatus().catch(() => null)
   const owner = status?.status === 'active' && String(status.uid) === id
+  const uid = id === undefined ? null : pageId(id)
+  const permissions =
+    uid && status?.status === 'active' ? await access(uid, status.uid).catch(() => null) : null
   return (
-    <Viewer owner={owner} signed={!!status} key={String(id)} board={board} sample={id === undefined}>
+    <Viewer
+      shared={!!uid && !!sharedPolicy()}
+      uid={uid}
+      delegated={!!permissions?.delegated}
+      editors={permissions?.editors}
+      owner={owner}
+      signed={!!status}
+      key={String(id)}
+      board={board}
+      sample={id === undefined}
+    >
       {[board.account.page_desc, board.account.header_str].map((content, i) => (
         <Markdown
           key={i}

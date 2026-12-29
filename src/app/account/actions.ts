@@ -26,7 +26,11 @@ export async function register(form: FormData) {
   if (!client) redirect('/account?error=auth')
   const id = pageId(String(form.get('game')))
   if (!id) redirect('/account?error=game')
-  const { data, error } = await client.rpc('register_account', { p_game_id: id })
+  const name = String(form.get('user_name') ?? '').trim()
+  if (!name || Array.from(name).length > 30) redirect('/account?error=name')
+  const { data, error } = await client.rpc('register_account', { p_game_id: id, p_user_name: name })
+  if (error?.code === '23505') redirect('/account?error=taken')
+  if (error?.message === 'INVALID_NAME') redirect('/account?error=name')
   if (error || !Number.isSafeInteger(data)) redirect('/account?error=game')
   redirect('/?id=' + data)
 }

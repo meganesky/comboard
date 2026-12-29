@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
-import { dictionary, inherit, makeTree, type Board, type Branch, type Combo } from '../lib/board'
+import {
+  shortcutGroups,
+  dictionary,
+  inherit,
+  makeTree,
+  type Board,
+  type Branch,
+  type Combo,
+} from '../lib/board'
 import { Commands } from './commands'
+import { useRouter } from 'next/navigation'
+import { postShared } from '../lib/shared-client'
 import { edit } from './edit-action'
 
 const headings = {
@@ -98,6 +108,20 @@ function CommandField({
           </div>
         ))}
       </div>
+      <details className="shortcutPad" open={!!board.shortcuts?.length}>
+        <summary>ショートカット</summary>
+        {Array.from(shortcutGroups(board.shortcuts), ([name, items]) => (
+          <div className="shortcutRow" key={name}>
+            <small>{name}</small>
+            {items.length === 0 && <small>未登録</small>}
+            {items.map((s) => (
+              <button type="button" key={s.shortcut_id} title={s.word} onClick={() => insert(s.word)}>
+                {s.title}
+              </button>
+            ))}
+          </div>
+        ))}
+      </details>
       <small>同時押し [lp+lk]　技名付き ([hadou][hp],波動拳)</small>
       <div className="preview">
         <strong>継承後のプレビュー</strong>
@@ -109,6 +133,7 @@ function CommandField({
 
 export function Editor({
   mode,
+  guestOwner,
   combo,
   node,
   tree,
@@ -117,6 +142,7 @@ export function Editor({
   close,
   pick,
 }: {
+  guestOwner?: number
   mode: Mode
   combo?: Combo
   node: Branch
@@ -126,6 +152,7 @@ export function Editor({
   close: () => void
   pick: (id: number, parent?: number) => void
 }) {
+  const router = useRouter()
   const modal = useRef<HTMLDialogElement>(null)
   const [busy, startTransition] = useTransition()
   const [error, setError] = useState('')
@@ -169,16 +196,24 @@ export function Editor({
       form.set('action', combo ? 'orderCombo' : 'orderNode')
       form.set('target', String('combo_id' in other ? other.combo_id : other.node_id))
     }
+    if (guestOwner) {
+      const field = event.currentTarget.querySelector<HTMLInputElement>('input[type=password]')
+      if (!field?.reportValidity()) return
+      form.set('owner', String(guestOwner))
+      form.set('password', field.value)
+      field.value = ''
+    }
     setError('')
     startTransition(async () => {
       try {
-        const result = await edit(form)
+        const result = guestOwner ? await postShared('/api/guest/edit', form) : await edit(form)
         if (result.error) {
           setError(result.error)
           setConflict(!!result.conflict)
           return
         }
         startTransition(() => {
+          if (guestOwner) router.refresh()
           if (action === 'createNode' && result.created) pick(result.created)
           if (action === 'deleteNode' && node.parent_id) pick(node.parent_id)
           if (action === 'moveCombo') pick(Number(form.get('target')))
@@ -302,6 +337,12 @@ export function Editor({
           <small>
             コンボベースや継承設定、移動先によって配下の表示が変わります。ダメージは自動で変わりません。
           </small>
+        )}
+        {guestOwner && (
+          <label>
+            共有パスワード（操作ごとに入力）
+            <input required type="password" autoComplete="off" minLength={8} />
+          </label>
         )}
         {error && <div role="alert">{error}</div>}
         <div className="formActions">

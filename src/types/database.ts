@@ -71,6 +71,26 @@ isOneToOne: true
       referencedColumns: ["dict_id"]
     }
                   ]
+                },"default_shortcut_group_master": {
+                  Row: {
+                    "game_id": number,"group_name": string,"priority": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "game_id": number,"group_name": string,"priority": number
+                  }
+                  Update: {
+                    "game_id"?: number,"group_name"?: string,"priority"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "default_shortcut_group_master_game_id_fk"
+      columns: ["game_id"]
+isOneToOne: false
+      referencedRelation: "game_master"
+      referencedColumns: ["game_id"]
+    }
+                  ]
                 },"game_dict_master": {
                   Row: {
                     "dest_image": string | null,"dest_word": string,"dict_id": number,"game_id": number,"height": number | null,"source_word": string,"width": number | null
@@ -205,14 +225,14 @@ isOneToOne: false
                   ]
                 },"user_accounts": {
                   Row: {
-                    "created_at": string,"deleted_at": string | null,"game_id": number,"header_str": string,"page_desc": string,"page_title": string,"uid": number,"updated_at": string
+                    "created_at": string,"deleted_at": string | null,"game_id": number,"header_str": string,"page_desc": string,"page_title": string,"uid": number,"updated_at": string,"user_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"deleted_at"?: string | null,"game_id": number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string
+                    "created_at"?: string,"deleted_at"?: string | null,"game_id": number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string,"user_name"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"deleted_at"?: string | null,"game_id"?: number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string
+                    "created_at"?: string,"deleted_at"?: string | null,"game_id"?: number,"header_str"?: string,"page_desc"?: string,"page_title"?: string,"uid"?: never,"updated_at"?: string,"user_name"?: string | null
                   }
                   Relationships: [
                     {
@@ -404,7 +424,7 @@ isOneToOne: false
 { Args: { "p_node_id": number,"p_parent_id": number,"p_updated_at": string }; Returns: string
                            },
 "register_account":
-{ Args: { "p_game_id": number }; Returns: number
+{ Args: { "p_game_id": number,"p_user_name": string }; Returns: number
                            },
 "reorder_combo":
 { Args: { "p_combo_id": number,"p_swap_combo_id": number,"p_updated_at": string }; Returns: undefined

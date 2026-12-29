@@ -17,14 +17,15 @@ Supabase Auth (Google OAuth) を用いる。ログイン済みかどうかと、
 
 ## 2. GRANT（テーブル・カラム）とRLS（行）
 
-全12テーブルで RLS を有効化。anon/authenticated/PUBLICへの既存の権限とデフォルト権限を確認し、アプリテーブルに付いた不要な権限を明示的に取り消す。以下のSELECTのみ付与。直接のINSERT/UPDATE/DELETE/TRUNCATEおよびシーケンス使用権は付与しない。削除済みの行もGRANTだけでは隠れないためRLSと組み合わせる。
+全13テーブルで RLS を有効化。anon/authenticated/PUBLICへの既存の権限とデフォルト権限を確認し、アプリテーブルに付いた不要な権限を明示的に取り消す。以下のSELECTのみ付与。直接のINSERT/UPDATE/DELETE/TRUNCATEおよびシーケンス使用権は付与しない。削除済みの行もGRANTだけでは隠れないためRLSと組み合わせる。
 
 | テーブル | anon | authenticated |
 |---|---|---|
 | game_master | SELECT 全列 | 同左 |
+| default_shortcut_group_master | SELECT 全列 | 同左 |
 | game_dict_master | SELECT 全列 | 同左 |
 | default_button_master | SELECT 全列 | 同左 |
-| user_accounts | SELECT(uid,game_id,page_title,page_desc,header_str,updated_at) | 同左 |
+| user_accounts | SELECT(uid,user_name,game_id,page_title,page_desc,header_str,updated_at) | 同左 |
 | user_credentials | 不可 | 不可 |
 | user_permissions | 不可 | SELECT 全列（行はRLSで限定） |
 | tree_nodes | SELECT(node_id,owner_id,parent_id,title,inherit_command,common_combo_text,priority,updated_at) | 同左 |
@@ -71,8 +72,7 @@ SECURITY DEFINERは役割を理解して必要な処理だけに使用。関数�
 
 - 初期状態はNULL＝共有パスワード編集不可。
 - 8文字以上。長さの実装は選択したパスワードハッシュ方式に合わせ、切り捨てなしを保証する。
-- bcryptを会話での初期候補とした。使う場合は最大72 UTF-8 bytes、適切なwork factor（最低10、候補12は実測して選ぶ）、ライブラリの自動saltでハッシュ化。独自salt/高速ハッシュを実装しない。
-- 新規アプリの一般的な推奨はArgon2id（OWASP）。ホスティングとの互換性や性能を調べ、bcrypt確定かArgon2idへ変更するか依頼者のレビューを受ける。どちらも平文保存禁止。
+- ローカルはArgon2id（OWASP基準、19 MiB、反復2回、並列度1）を採用。ハッシュ化と照合はサーバー専用の共通モジュールに分離し、平文の保存・ログ出力は禁止。本番はホスティング決定時にライブラリ互換性、CPU負荷、メモリ消費量を再確認する。
 - サーバーの認証済みセッションを検証し、新パスワードをサーバー側でハッシュ化。service_role専用の設定RPCで認証済みUUIDの所有者だけを更新し、同一トランザクションでアカウントのupdated_atも更新する。無効化はNULLをセット。現在のハッシュの公開/取得UIなし。
 - admin_password_hashは将来用。初期の管理操作はGoogle認証＋所有者確認に限定。
 

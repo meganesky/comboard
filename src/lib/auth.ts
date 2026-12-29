@@ -2,9 +2,9 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import type { Database } from '../types/database'
 
-// CLI生成型はRPC引数のNULL許容を表現しない。仕様でNULLを許す3項目だけ補う。
+// CLI生成型はRPC引数のNULL許容を表現しない。仕様でNULLを許す4項目だけ補う。
 type Functions = Database['public']['Functions']
-type AppDatabase = {
+export type AppDatabase = {
   public: Omit<Database['public'], 'Functions'> & {
     Functions: {
       [K in keyof Functions]: {
@@ -12,7 +12,9 @@ type AppDatabase = {
         Args: {
           [P in keyof Functions[K]['Args']]:
             | Functions[K]['Args'][P]
-            | (P extends 'p_damage' | 'p_description' | 'p_common_combo_text' ? null : never)
+            | (P extends 'p_damage' | 'p_description' | 'p_common_combo_text' | 'p_new_hash'
+                ? null
+                : never)
         }
       }
     }

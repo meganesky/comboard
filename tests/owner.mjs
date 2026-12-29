@@ -1,31 +1,7 @@
 // ローカル専用。実際のAuthセッションをテスト用ブラウザへ設定する。Googleの同意操作は対象外。
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { createServerClient } from '@supabase/ssr'
-const api = 'http://127.0.0.1:54321',
-  url = 'http://127.0.0.1:3000'
-const key = execFileSync('node_modules/.bin/supabase', ['status', '-o', 'env'], {
-  encoding: 'utf8',
-  stdio: ['ignore', 'pipe', 'ignore'],
-}).match(/^PUBLISHABLE_KEY="([^"]+)"$/m)[1]
-async function login(context) {
-  const db = createServerClient(api, key, {
-    cookies: {
-      getAll: () => [],
-      setAll: async (values) => {
-        await context.addCookies(
-          values.map(({ name, value }) => ({ name, value, url, httpOnly: true, sameSite: 'Lax' })),
-        )
-      },
-    },
-  })
-  const { data, error } = await db.auth.signUp({
-    email: crypto.randomUUID() + '@example.com',
-    password: crypto.randomUUID(),
-  })
-  if (error || !data.session) throw Error('signup failed')
-}
+import { login, url } from './session.mjs'
 async function run() {
   const b = await chromium.launch()
   const c = await b.newContext()
@@ -37,7 +13,7 @@ async function run() {
   const btn = (name, t = p) => t.getByRole('button', { name, exact: true })
   const field = (name, t = p) => t.locator('dialog[open] [name="' + name + '"]')
   const click = async (name) => btn(name).click()
-  const modal = p.locator('dialog.editor')
+  const modal = p.locator('dialog.editor:not(.management)')
   async function save(name = '保存') {
     await click(name)
     await modal.waitFor({ state: 'hidden' })
@@ -56,9 +32,12 @@ async function run() {
     console.log('anonymous login OK')
     await login(c)
     await p.reload({ waitUntil: 'networkidle' })
+    const name = crypto.randomUUID().slice(0, 24)
+    await p.locator('[name=user_name]').fill('　' + name + ' ')
     await click('登録してページを作成')
     await btn('ページ設定').waitFor({ timeout: 30000 })
     const board = p.url()
+    await p.getByText('作成者　' + name).waitFor()
     assert(board.includes('?id='))
     await click('ページ設定')
     await field('title').fill('検証用のページ')

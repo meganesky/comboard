@@ -8,7 +8,7 @@ const sql = [
   'insert into auth.users(id) values(gen_random_uuid()) returning id as actor \\gset',
   'set local role authenticated;',
   "set local request.jwt.claim.sub = :'actor';",
-  "select public.register_account((select game_id from public.game_master where game_name='ストリートファイター6')) as uid \\gset",
+  "select public.register_account((select game_id from public.game_master where game_name='ストリートファイター6'),left(gen_random_uuid()::text,24)) as uid \\gset",
   'select node_id as n1 from public.tree_nodes where owner_id=:uid and parent_id is null \\gset',
 ]
 function literal(value) {

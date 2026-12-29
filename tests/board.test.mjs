@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { dictionary, inherit, makeTree, pageId, parse } from '../src/lib/board.ts'
+import { authorName, dictionary, inherit, makeTree, pageId, parse } from '../src/lib/board.ts'
 import { demo } from '../src/lib/demo.ts'
 
 const tree = makeTree(demo.nodes, demo.combos)
@@ -87,4 +87,10 @@ test('同梱コマンド画像は全26件と区切りのPNG', () => {
     assert.equal(file.toString('ascii', 1, 4), 'PNG')
     assert.equal(file.readUInt32BE(20), 96)
   }
+})
+
+test('作成者名が未設定のときだけ公開UIDで補う', () => {
+  assert.equal(authorName(null, 123), 'NoName123')
+  assert.equal(authorName('プレイヤー', 123), 'プレイヤー')
+  assert.equal(authorName(null, null), null)
 })

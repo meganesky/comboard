@@ -39,7 +39,7 @@ async function signup() {
 }
 const [a,b,c,d] = await Promise.all(Array.from({length:4}, signup))
 const game = (await read(anon,'game_master?select=game_id'))[0].game_id
-const register = user => rpc(user,'register_account',{p_game_id:game})
+const register = user => rpc(user,'register_account',{p_game_id:game,p_user_name:crypto.randomUUID().slice(0,24)})
 const remove = user => rpc(user,'delete_account')
 const root = async uid => (await read(anon,'tree_nodes?select=node_id&parent_id=is.null&owner_id=eq.'+uid))[0].node_id
 const create = (user,id) => rpc(user,'create_tree_node',{p_parent_id:id,p_title:'test'})
@@ -57,7 +57,7 @@ const race = async (jobs, error) => {
 try {
   await deny(register(anon))
   assert.equal((await rpc(d,'get_account_status'))[0].status,'unregistered')
-  await deny(rpc(d,'register_account',{p_game_id:-1}),'INVALID_INPUT')
+  await deny(rpc(d,'register_account',{p_game_id:-1,p_user_name:'test'}),'INVALID_INPUT')
   await deny(remove(d),'ACCOUNT_NOT_REGISTERED')
   const [owner,again,editor,third] = await Promise.all([register(a),register(a),register(b),register(c)])
   assert.equal(owner,again)
@@ -83,7 +83,7 @@ try {
   await deny(settings(null),'CONFLICT')
   console.log('OK registration, delegation, settings')
 
-  const shortcut = await rpc(a,'create_shortcut',{p_title:'x',p_word:'x',p_group_name:'common'})
+  const shortcut = await rpc(a,'create_shortcut',{p_title:'x',p_word:'x',p_group_name:'共通'})
   await deny(rpc(b,'delete_shortcut',{p_shortcut_id:shortcut,p_updated_at:null}),'NOT_FOUND')
   const [x,y] = await Promise.all([create(a,r),create(b,r)])
   const nx = await node(x), ny = await node(y)
@@ -111,7 +111,7 @@ try {
   const old = (await read(a,'combo_data?select=updated_at&combo_id=eq.'+deletedCombo))[0]
   await rpc(a,'delete_combo',{p_combo_id:deletedCombo,p_updated_at:old.updated_at})
   await drop(deletedNode,(await node(deletedNode)).updated_at)
-  const deletedShortcut = await rpc(a,'create_shortcut',{p_title:'z',p_word:'z',p_group_name:'common'})
+  const deletedShortcut = await rpc(a,'create_shortcut',{p_title:'z',p_word:'z',p_group_name:'共通'})
   const version = (await read(a,'ui_shortcuts?shortcut_id=eq.'+deletedShortcut))[0].updated_at
   await rpc(a,'delete_shortcut',{p_shortcut_id:deletedShortcut,p_updated_at:version})
   const cid = await combo(r)

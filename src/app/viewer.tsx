@@ -24,7 +24,8 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { dictionary, inherit, makeTree, type Board } from '../lib/board'
+import { authorName, dictionary, inherit, makeTree, type Board } from '../lib/board'
+import { Management } from './management'
 import { Editor, type Mode } from './editor'
 import type { Combo } from '../lib/board'
 import { Commands } from './commands'
@@ -60,14 +61,25 @@ export default function Viewer({
   children,
   sample,
   owner,
+  uid,
+  delegated,
+  editors,
+  shared,
   signed,
 }: {
   board: Board
   children: ReactNode
+  shared: boolean
+  uid: number | null
+  delegated: boolean
+  editors?: number[]
   owner: boolean
   signed: boolean
   sample: boolean
 }) {
+  const author = authorName(board.account.user_name, uid)
+  const guest = shared && !owner && !delegated
+  const canEdit = owner || delegated || guest
   const tree = useMemo(() => makeTree(board.nodes, board.combos), [board])
   const dict = useMemo(() => dictionary(board.entries), [board])
   const root = tree.order[0]
@@ -146,11 +158,16 @@ export default function Viewer({
             {sample && <span>サンプル</span>}
           </div>
           <h1>{board.account.page_title}</h1>
-          {owner && (
-            <button className="settings" onClick={() => setEditor({ mode: 'settings' })}>
-              <Settings />
-              ページ設定
-            </button>
+          {author && <div style={{ overflowWrap: 'anywhere' }}>作成者　{author}</div>}
+          {delegated && <small>編集権限があります</small>}
+          {owner && uid && (
+            <div className="managementBar">
+              <button className="settings" onClick={() => setEditor({ mode: 'settings' })}>
+                <Settings />
+                ページ設定
+              </button>
+              <Management shared={shared} uid={uid} editors={editors} board={board} />
+            </div>
           )}
           <div className="description">{children}</div>
         </section>
@@ -184,7 +201,7 @@ export default function Viewer({
                 const level = tree.depth.get(key) ?? 0
                 const selected = key === id && !keyword
                 const total = tree.items.get(key)?.length ?? 0
-                if (!owner && n === root && !total && tree.order.length > 1) return null
+                if (!canEdit && n === root && !total && tree.order.length > 1) return null
                 return (
                   <div
                     className={'branch' + (selected ? ' active' : '')}
@@ -251,7 +268,7 @@ export default function Viewer({
                 />
               </label>
             </div>
-            {owner && !keyword && (
+            {canEdit && !keyword && (
               <div className="editBar">
                 <button onClick={() => setEditor({ mode: 'updateNode' })}>
                   <Pencil />
@@ -309,7 +326,7 @@ export default function Viewer({
                 <div className="headline">
                   <span className="number">{String(i + 1).padStart(2, '0')}</span>
                   <h3>{combo.title}</h3>
-                  {owner && !keyword && (
+                  {canEdit && !keyword && (
                     <button
                       className="copy"
                       aria-label={combo.title + 'を編集'}
@@ -344,9 +361,10 @@ export default function Viewer({
         </div>
         {sample && <footer>表示サンプルです。コンボの内容とダメージは架空のものです。</footer>}
       </main>
-      {owner && editor && (
+      {canEdit && editor && (
         <Editor
           {...editor}
+          guestOwner={guest && uid ? uid : undefined}
           node={current.at(-1)!}
           board={board}
           tree={tree}

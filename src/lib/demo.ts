@@ -117,6 +117,7 @@ const labels: Record<string, string> = {
 
 export const demo: Board = {
   account: {
+    user_name: 'サンプルプレイヤー',
     page_title: 'キンバリー コンボ研究所',
     page_desc: 'キンバリーのコンボを始動技や画面位置ごとにまとめています。',
     header_str: '',

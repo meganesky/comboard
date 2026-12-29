@@ -33,7 +33,7 @@ END IF;
 | RPC (authenticated) | 引数 | 返却/動作 |
 |---|---|---|
 | get_account_status | なし | unregistered / active / disabled、および本人のUID（該当時） |
-| register_account | p_game_id bigint | UID |
+| register_account | p_game_id bigint, p_user_name text | UID |
 | update_page_settings | p_page_title text, p_page_desc text, p_header_str text, p_updated_at timestamptz | 新updated_at（no-op時は旧時刻） |
 | delete_account | なし | 成功 |
 
@@ -41,8 +41,8 @@ get_account_status はcredentialsと削除済み行を確認できる限定SECUR
 
 register_account:
 - auth.uid()必須。UUIDから算出したキーで pg_advisory_xact_lock（例：hashtextextended(uuid::text,0)）を取得し、同一UUIDの並行登録を直列化。UUIDハッシュ衝突は別UUIDを同時ロックする可能性のみで、本人の同一性判定にはUUIDそのものを使う。
-- ロック後にcredentials再検索。既登録activeならそのUIDを返す（既存ゲーム設定を優先）。disabledはエラー。
-- 新規ならgame_master存在を検証、user_accounts INSERT ... RETURNING uid INTO v_uid、user_credentials INSERT、root INSERTの順。同一トランザクションで途中失敗はすべて取り消す。
+- ロック後にcredentials再検索。既登録activeで名前がNULLなら初回だけ設定。設定済みなら変更せずそのUIDを返す（既存ゲーム設定を優先）。disabledはエラー。
+- 名前は前後の空白を除き1〜30文字。範囲外はINVALID_NAME、重複は23505。新規ならgame_master存在を検証、user_accounts INSERT ... RETURNING uid INTO v_uid、user_credentials INSERT、root INSERTの順。同一トランザクションで途中失敗はすべて取り消す。
 - ID採番はDB。ゲームは登録後変更なし。created/updated/default値を活用。
 
 update_page_settings:
@@ -146,7 +146,7 @@ authenticated 所有者本人のみ、現在のauth.uid()からowner_idを導出
 | delete_shortcut | p_shortcut_id, p_updated_at | 論理削除 |
 | reorder_shortcut | p_shortcut_id, p_swap_shortcut_id, p_updated_at | グループ内で順序変更 |
 
-グループ名はNOT NULL、空不可、初期値common。新規・別グループへの変更はその(owner_id,group_name)の末尾。表示同値時はID ASC。削除再実行は認可後成功。履歴なし。辞書管理・履歴復元RPCは初期の対象にしない。
+グループ名はNOT NULL、空不可、初期値「共通」。新規・別グループへの変更はその(owner_id,group_name)の末尾。表示同値時はID ASC。削除再実行は認可後成功。履歴なし。辞書管理・履歴復元RPCは初期の対象にしない。
 
 ## 6. エラー/結果の注意
 

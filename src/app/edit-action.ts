@@ -1,6 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { signedIn } from '../lib/auth'
+import { contentEdit } from '../lib/content'
 import { editFields, InvalidInput } from '../lib/edits'
 
 const messages = new Map([
@@ -18,64 +19,20 @@ export async function edit(form: FormData) {
   try {
     const db = await signedIn(true)
     if (!db) return { error: 'ログインし直してください。' }
-    const { id, text, combo, version } = editFields(form)
-    // 対象の所有者判定と競合検査はセッションのJWTで実行する各RPCが担当する。
-    function execute() {
-      if (!db) throw new InvalidInput()
-      switch (form.get('action')) {
-        case 'settings':
-          return db.rpc('update_page_settings', {
-            ...version(),
-            p_page_title: text('title', 100, true),
-            p_page_desc: text('description'),
-            p_header_str: text('links'),
-          })
-        case 'createNode':
-          return db.rpc('create_tree_node', {
-            p_parent_id: id('target'),
-            p_title: text('title', 100, true),
-          })
-        case 'updateNode':
-          return db.rpc('update_tree_node', {
-            ...version(),
-            p_node_id: id('id'),
-            p_title: text('title', 100, true),
-            p_common_combo_text: text('command') || null,
-            p_inherit_command: form.has('inherit'),
-          })
-        case 'moveNode':
-          return db.rpc('move_tree_node', {
-            ...version(),
-            p_node_id: id('id'),
-            p_parent_id: id('target'),
-          })
-        case 'deleteNode':
-          return db.rpc('delete_tree_node', { ...version(), p_node_id: id('id') })
-        case 'orderNode':
-          return db.rpc('reorder_tree_node', {
-            ...version(),
-            p_node_id: id('id'),
-            p_swap_node_id: id('target'),
-          })
-        case 'createCombo':
-          return db.rpc('create_combo', { ...combo(), p_node_id: id('target') })
-        case 'updateCombo':
-          return db.rpc('update_combo', { ...combo(), ...version(), p_combo_id: id('id') })
-        case 'moveCombo':
-          return db.rpc('move_combo', { ...version(), p_combo_id: id('id'), p_node_id: id('target') })
-        case 'deleteCombo':
-          return db.rpc('delete_combo', { ...version(), p_combo_id: id('id') })
-        case 'orderCombo':
-          return db.rpc('reorder_combo', {
-            ...version(),
-            p_combo_id: id('id'),
-            p_swap_combo_id: id('target'),
-          })
-        default:
-          throw new InvalidInput()
-      }
-    }
-    const { data, error } = await execute()
+    const { text, version } = editFields(form)
+    const operation =
+      form.get('action') === 'settings'
+        ? {
+            name: 'update_page_settings' as const,
+            args: {
+              ...version(),
+              p_page_title: text('title', 100, true),
+              p_page_desc: text('description'),
+              p_header_str: text('links'),
+            },
+          }
+        : contentEdit(form)
+    const { data, error } = await db.rpc(operation.name, operation.args)
     if (error)
       return {
         error: messages.get(error.message) ?? '保存できませんでした。権限と入力内容を確認してください。',

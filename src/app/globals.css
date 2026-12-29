@@ -851,3 +851,102 @@ fieldset:disabled button {
     width: auto;
   }
 }
+
+.managementBar,
+.shortcutRow,
+.manageRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.managementBar {
+  column-gap: 18px;
+  row-gap: 0;
+}
+.management.panel,
+.management form,
+.management fieldset {
+  min-width: 0;
+}
+.management .fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.management .fields label {
+  min-width: 0;
+}
+.management h3 {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.management fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.management [role='alert'] {
+  position: sticky;
+  bottom: 0;
+}
+.management .formActions .share {
+  color: white;
+  background: var(--blue);
+}
+.manageRow {
+  padding: 6px 0;
+  border-top: 1px solid var(--edge);
+}
+.manageRow > :first-child {
+  flex: 1;
+  color: var(--blue);
+  min-width: 65px;
+}
+.manageRow button {
+  padding: 7px;
+}
+.shortcutPad {
+  padding: 9px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  min-width: 0;
+}
+.shortcutPad summary {
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+}
+.shortcutRow {
+  margin-top: 8px;
+}
+.shortcutRow button {
+  font-size: 14px;
+  color: #175acb;
+  background: var(--soft);
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+@media (max-width: 600px) {
+  .managementBar {
+    gap: 0 10px;
+  }
+  .managementBar .settings {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .managementBar .lucide {
+    width: 14px;
+  }
+  .management .fields {
+    grid-template-columns: 1fr;
+  }
+}
+.management .fields > div {
+  min-width: 0;
+}
+.management .groupToggle {
+  font-size: 13px;
+  margin-top: 4px;
+  padding: 6px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

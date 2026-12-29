@@ -10,7 +10,10 @@
     "demo:db": "node supabase/tests/sample.mjs",
     "dev:local": "bash scripts/dev-local.sh",
     "test": "node --test --test-isolation=none tests/*.test.mjs",
-    "test:owner": "node tests/owner.mjs"
+    "test:owner": "node tests/owner.mjs",
+    "test:collaboration": "node tests/collaboration.mjs",
+    "dev:shared": "bash scripts/dev-shared.sh",
+    "test:shared": "node tests/shared.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
