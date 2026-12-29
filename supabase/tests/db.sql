@@ -19,7 +19,7 @@ declare
     r record;
     role_name text;
 begin
-    assert (select count(*) = 13 and bool_and(relrowsecurity) from pg_class
+    assert (select count(*) = 14 and bool_and(relrowsecurity) from pg_class
         where relnamespace = 'public'::regnamespace and relkind = 'r');
     foreach role_name in array array['anon','authenticated'] loop
         for r in select oid, relkind from pg_class where relnamespace = 'public'::regnamespace loop
@@ -35,13 +35,53 @@ begin
         assert coalesce('search_path=""' = any(r.proconfig),false);
         assert has_function_privilege('anon',r.oid,'EXECUTE') = (r.proname = 'is_active_user');
         assert has_function_privilege('service_role',r.oid,'EXECUTE') =
-            (r.proname ~ '^guest_' or r.proname = 'set_common_password');
+            (r.proname ~ '^guest_' or r.proname in ('set_common_password','consume_rate_limit'));
         assert has_function_privilege('authenticated',r.oid,'EXECUTE') =
-            (r.proname !~ '^(guest_|memo_|set_common_password)');
+            (r.proname !~ '^(guest_|memo_|consume_rate_limit|set_common_password)');
     end loop;
 end;
 $$;
 select defaclobjtype, defaclacl from pg_default_acl where defaclnamespace = 'public'::regnamespace;
+-- 自分のトランザクションだけ空の状態で検証。末尾のrollbackで復元。
+delete from public.rate_limits;
+do $$
+declare
+    ip constant text := repeat('a',64);
+    other_ip constant text := repeat('b',64);
+    job_sql text;
+begin
+    assert not has_table_privilege('authenticated','public.rate_limits','SELECT');
+    assert not has_table_privilege('anon','public.rate_limits','SELECT');
+    for i in 1..15 loop
+        assert public.consume_rate_limit('guest',1,ip) = 0;
+    end loop;
+    assert public.consume_rate_limit('guest',1,ip) between 1 and 60;
+    assert (select count(*)=4 and bool_and(attempt_count=15) from public.rate_limits);
+    assert public.consume_rate_limit('guest',1,other_ip)=0;
+    assert public.consume_rate_limit('guest',2,ip)=0;
+    update public.rate_limits set attempt_count=30 where scope='guest_ip';
+    assert public.consume_rate_limit('guest',3,ip)>0;
+    update public.rate_limits set attempt_count=60 where scope='guest_page';
+    assert public.consume_rate_limit('guest',1,repeat('c',64))>0;
+    update public.rate_limits set attempt_count=300 where scope='guest_global';
+    assert public.consume_rate_limit('guest',3,repeat('c',64))>0;
+    assert (select count(*)=8 from public.rate_limits);
+    for i in 1..5 loop
+        assert public.consume_rate_limit('settings',1,'')=0;
+    end loop;
+    assert public.consume_rate_limit('settings',1,'')>0;
+    update public.rate_limits set attempt_count=60 where scope='setting_global';
+    assert public.consume_rate_limit('settings',2,'')>0;
+    update public.rate_limits set window_start=now()-interval '1 minute';
+    assert public.consume_rate_limit('guest',1,ip)=0;
+    assert (select count(*)=4 from public.rate_limits where attempt_count=1 and window_start>=now());
+    update public.rate_limits set window_start=now()-interval '25 hours' where scope='password_setting';
+    select command into strict job_sql from cron.job where jobname='comboard-rate-limit-cleanup' and active;
+    execute job_sql;
+    assert (select count(*)=9 from public.rate_limits);
+end;
+$$;
+
 
 select game_id as game from public.game_master where game_name='ストリートファイター6' \gset
 do $$
@@ -179,7 +219,11 @@ select 1/(count(*)=3 and bool_or(title='A') and bool_or(parent_id=:m))::int from
 select 1/(count(*)=3 and bool_or(damage is null) and bool_or(damage=0))::int from public.combo_data_history where combo_id=:c;
 
 -- 秘密の代用値はセッション内で生成し、SQL出力に含めない。
+select set_config('comboard.test_root', :'root', true);
 set local role service_role;
+select combo_id,node_id from public.combo_data limit 0;
+select node_id,owner_id from public.tree_nodes limit 0;
+select uid,common_password_hash from public.user_credentials limit 0;
 do $$
 declare
     v_actor uuid := auth.uid();
@@ -188,7 +232,7 @@ declare
     v_node bigint;
 begin
     select node_id into strict v_root from public.tree_nodes
-    where parent_id is null and owner_id=(select uid from public.user_credentials where uuid=v_actor);
+    where node_id=current_setting('comboard.test_root')::bigint;
     perform public.set_common_password(v_actor,v_token);
     v_node := public.guest_create_tree_node(v_root,'guest',v_token);
     perform public.guest_create_combo(v_node,'guest','',null,null,v_token);

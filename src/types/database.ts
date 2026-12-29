@@ -125,6 +125,20 @@ isOneToOne: false
                   Relationships: [
 
                   ]
+                },"rate_limits": {
+                  Row: {
+                    "attempt_count": number,"scope": string,"target_key": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempt_count": number,"scope": string,"target_key": string,"window_start": string
+                  }
+                  Update: {
+                    "attempt_count"?: number,"scope"?: string,"target_key"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+
+                  ]
                 },"tree_nodes": {
                   Row: {
                     "common_combo_text": string | null,"created_at": string,"deleted_at": string | null,"inherit_command": boolean,"node_id": number,"owner_id": number,"parent_id": number | null,"priority": number,"title": string,"updated_at": string
@@ -295,7 +309,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "create_combo":
+            "consume_rate_limit":
+{ Args: { "p_action": string,"p_ip_key": string,"p_owner_id": number }; Returns: number
+                           },
+"create_combo":
 { Args: { "p_combo_text": string,"p_damage": number,"p_description": string,"p_node_id": number,"p_title": string }; Returns: number
                            },
 "create_shortcut":

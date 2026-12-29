@@ -39,18 +39,19 @@ Server Actionsから本人のセッションで既存のRPCを呼ぶ。Supabase 
 
 1. Node.js 26、OpenSSL、起動済みのローカルSupabaseを使う。通常の開発サーバーでログイン後、別ターミナルで `npm run dev:shared` を実行する。CLIから取得したローカルの秘密キーはサーバー側だけで使う。
 2. 自分のページのURLで `http://127.0.0.1:3000` を `https://127.0.0.1:3443` に変更し、公開UIDを含むクエリは残す。起動時に生成した自己署名証明書のため警告が出る。ローカルのこのアドレスだけで確認し、テスト専用のパスワードを使う。ブラウザの保存機能には登録しない。
-3. 「編集権限」から設定・変更・無効化する。8文字以上、UTF-8で1024バイト以下。別のプライベートウィンドウで同じHTTPSのURLを開くと、そのまま「子項目」などの編集ボタンを使える。保存や削除のたびに入力する。通常のHTTP画面と本番ビルドでは共有編集を無効にしている。
+3. 「編集権限」から設定・変更・無効化する。8文字以上、UTF-8で1024バイト以下。別のプライベートウィンドウで同じHTTPSのURLを開くと、そのまま「子項目」などの編集ボタンを使える。保存や削除のたびに入力する。通常のHTTP画面では共有編集を無効にしている。
 4. `npm run test:shared` でダミー所有者の設定画面と匿名編集APIを検証する。終了時に論理削除を試みる。履歴は残る。
 
 [OWASPの推奨設定](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)に沿って、サーバー側の `src/lib/server/password.ts` に [Node.js の非同期 Argon2id](https://nodejs.org/api/crypto.html#cryptoargon2algorithm-parameters-callback) を集約した。メモリ19 MiB、反復2回、並列度1、毎回ランダムな16バイトのソルトを使う。平文は保存・ログ出力せず、DBにはソルトと設定を含むハッシュを渡す。
 
-ローカルの暫定値は設定とゲスト編集それぞれで直近60秒に全体30回、所有者ごとに6回、同一所有者への操作間隔は1秒以上。成功・失敗の両方を数え、制限時は照合せずHTTP 429を返す。プロセス再起動でリセットされる。公開前にホスティング先でのライブラリ互換性、CPU負荷、メモリ消費を再確認し、信頼できるIP情報を使った分散レート制限と障害時の停止を実装・検証する。
+共有編集と設定の回数は[DBの判定RPC](RPC.md)で管理する。開発中は全ブラウザが同じIP枠を使い、Next.jsを再起動しても集計は残る。上限時は429と残り秒数を返す。
+
 
 ### 検証
 
 - `npm run test:collaboration` は下記の所有者テストと同じ環境でダミー2人を使い、ショートカット操作、権限の付与・取消、編集途中の取消を検証する。終了時に両アカウントの論理削除を試みる。履歴は残る。
 
-- `npm test` で19件、`npm run typecheck`、`npm run build`、`npm run test:db` が成功。
+- `npm test` で22件、`npm run typecheck`、`npm run build`、`npm run test:db` が成功。
 - `npm run test:owner` は起動済みのローカルSupabaseと `npm run dev:local`、Playwright Chromiumが必要。初回は `npx playwright install chromium --only-shell` で準備する。Linuxでは共有ライブラリが必要なことがある。
 - テスト用のローカルAuthセッションをChromiumに設定し、アプリ登録、設定変更、匿名時の編集ボタン非表示、コンボベース、プレビュー、追加・編集・並べ替え・移動・削除、別タブ競合、モバイル幅、本人アカウントの論理削除、ログアウトを確認。実行ごとにダミーAuthユーザーを作成し、その行と履歴は残る。途中終了時は有効なダミーページも残り得る。
 - 公開前に、Googleでの認証、トークン更新、HTTPS・本番の許可URL、ログの秘密情報除外を実環境で点検する。
@@ -116,3 +117,25 @@ DBリセット不要。テストは初期マスターのみの専用環境を想
 共有編集のハッシュ方式、長さと負荷、分散レート制限、CSRF対策、秘密のログ除外、バックアップ・復元は公開前に確認が必要。サーバー側の対策が整うまで共有編集を公開しない。
 
 参考：[Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)、[RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)、[関数と権限](https://supabase.com/docs/guides/database/functions)、[Next.js](https://nextjs.org/docs/app/getting-started/installation)
+
+## 本番環境の準備（未デプロイ）
+
+[ER図とテーブル定義](DATABASE.md)・[公開前チェック](TEST.md)・[認証と権限](SECURITY.md)
+
+開発サーバーは引き続きローカルSupabaseだけを使う。本番ビルドは次の3変数を本番ホストのサーバー側に設定する。プレビューには本番の値を入れない。URLは末尾のスラッシュやパスを含まないHTTPSオリジンで指定する。
+
+| 変数 | 値 |
+|---|---|
+| COMBOARD_SITE_URL | 公開サイトの正規URL |
+| COMBOARD_SUPABASE_URL | 本番SupabaseのプロジェクトURL（標準の supabase.co ドメイン） |
+| COMBOARD_PUBLISHABLE_KEY | 同一プロジェクトの公開キー |
+
+1. ホスティング、費用、リージョン、バックアップと復元手順を決める。DBの対象プロジェクトとマイグレーション差分をレビューする。ローカルのダンプやテスト用アカウントを持ち込まない。
+2. 承認後に新規DBへマイグレーションを順に適用し、初期データは supabase/seed.sql のみを使用する。ローカル用のリセットやテストを本番に実行しない。
+3. [Google OAuth](https://supabase.com/docs/guides/auth/social-login/auth-google) のコールバックに本番Supabaseの /auth/v1/callback を指定し、Googleの認証情報はSupabase Auth側で設定する。[Site URLと許可リスト](https://supabase.com/docs/guides/auth/redirect-urls) は正規URLとその /auth/callback に限定する。
+4. 本番用の環境変数を設定し、npm ci、npm run build でビルドする。共有パスワード編集は本番では停止中。ローカルの秘密キーや共有編集フラグは設定しない。
+5. 一般公開の前に認証コードや秘密がログに残らないこと、匿名閲覧、ログイン、登録、権限委任と取消、ログアウト、HTTPS、セッション更新、キャッシュの分離を実際のURLで確認する。
+
+### 共有編集の公開条件
+
+VercelのProduction環境に直接接続する構成を想定する。前段プロキシを追加する場合はIPの信頼境界を再検討する。公開前に、上記の3変数に加えてサーバー専用の COMBOARD_SECRET_KEY（本番Supabaseの秘密キー）と COMBOARD_RATE_SECRET（独立した乱数32バイトを小文字の16進64文字で設定）を用意する。ログやリポジトリには保存しない。COMBOARD_SHARED_ENABLED は既定で無効。検証時に1を指定し、HTTPS・正規Origin・VercelのIPヘッダー・負荷・制限動作・緊急停止を本番公開前に確認する。ローカルの検証は本番での動作を保証しない。

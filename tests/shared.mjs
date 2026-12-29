@@ -25,14 +25,14 @@ try {
   await click('編集権限')
   const secret = crypto.randomUUID().repeat(3)
   const changed = secret + '変'
-  async function settings(value) {
+  async function settings(value, expected = 200) {
     const input = page.locator('dialog[open] input[type=password]')
     if (value) await input.fill(value)
     else page.once('dialog', (d) => d.accept())
     const response = page.waitForResponse((r) => r.url().endsWith('/api/account/common-password'))
     await click(value ? '設定・変更' : '無効にする')
     const status = (await response).status()
-    if (status !== 200) throw Error(String(status))
+    if (status !== expected) throw Error(String(status))
     assert(!(await input.inputValue()))
   }
   async function edit(password, expected) {
@@ -54,8 +54,6 @@ try {
   await settings(secret)
   step = 'wrong'
   await edit(changed, 403)
-  step = 'burst'
-  await edit(secret, 429)
   await delay()
   step = 'valid'
   const visitor = await guest.newPage()
@@ -78,6 +76,9 @@ try {
   await delay()
   step = 'new'
   await edit(changed, 200)
+  step = 'settings limit'
+  for (let i = 0; i < 3; i++) await settings(changed)
+  await settings(changed, 429)
   step = 'disable'
   await settings(null)
   await delay()

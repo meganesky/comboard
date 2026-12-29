@@ -1,36 +1,51 @@
 import 'server-only'
 import { hash, verify } from './password'
-import { localLimiter } from './local-limit'
+import { ipKey, limitResponse } from './rate-limit'
+import { configuredEndpoints } from '../endpoints'
 
 import { createClient } from '@supabase/supabase-js'
-import { localApi, type AppDatabase } from '../auth'
+import type { AppDatabase } from '../auth'
 import { InvalidInput } from '../edits'
 import { readPost } from '../shared-request'
 
-const allow = localLimiter()
-
-export type SharedPolicy = {
-  hash: (password: string) => Promise<string>
-  verify: (encoded: string, password: string) => Promise<boolean>
-  allow: (scope: 'settings' | 'guest', owner?: number) => boolean
-  validLength: (password: string) => boolean
+type SharedPolicy = {
+  hash: typeof hash
+  verify: typeof verify
+  origin: string
 }
 
-// 許可されたハッシュ方式と試行制限が揃った場合のみ有効化する。
 export function sharedPolicy(): SharedPolicy | null {
+  const urls = configuredEndpoints()
+  if (!urls || !process.env.COMBOARD_SECRET_KEY?.startsWith('sb_secret_')) return null
+  if (process.env.NODE_ENV === 'development' && process.env.COMBOARD_LOCAL_SHARED === '1')
+    return { hash, verify, origin: 'https://127.0.0.1:3443' }
   if (
-    process.env.NODE_ENV !== 'development' ||
-    process.env.COMBOARD_LOCAL_SHARED !== '1' ||
-    !process.env.COMBOARD_SECRET_KEY?.startsWith('sb_secret_')
+    process.env.NODE_ENV !== 'production' ||
+    process.env.VERCEL !== '1' ||
+    process.env.VERCEL_ENV !== 'production' ||
+    process.env.COMBOARD_SHARED_ENABLED !== '1' ||
+    !/^[a-f0-9]{64}$/.test(process.env.COMBOARD_RATE_SECRET ?? '')
   )
     return null
-  return { hash, verify, allow, validLength: (value) => Buffer.byteLength(value) <= 1024 }
+  return { hash, verify, origin: urls.site }
+}
+
+export async function checkLimit(request: Request, action: 'guest' | 'settings', owner: number) {
+  const local = process.env.NODE_ENV === 'development'
+  const secret = local ? process.env.COMBOARD_SECRET_KEY : process.env.COMBOARD_RATE_SECRET
+  const { data, error } = await service().rpc('consume_rate_limit', {
+    p_action: action,
+    p_owner_id: owner,
+    p_ip_key: action === 'guest' ? ipKey(request.headers, local, secret ?? '') : '',
+  })
+  return limitResponse(data, !!error)
 }
 
 export function service() {
   const key = process.env.COMBOARD_SECRET_KEY
-  if (!key?.startsWith('sb_secret_')) throw new Error('Unavailable')
-  return createClient<AppDatabase>(localApi, key, {
+  const urls = configuredEndpoints()
+  if (!sharedPolicy() || !key || !urls) throw new Error('Unavailable')
+  return createClient<AppDatabase>(urls.api, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: (url, init) => fetch(url, { ...init, redirect: 'error', cache: 'no-store' }) },
   })
@@ -50,7 +65,7 @@ export async function sharedPost(
     if (!policy) return result(503, '共有編集は停止中です。')
     if (request.headers.get('x-forwarded-proto') !== 'https')
       return result(403, 'HTTPSで接続してください。')
-    const form = await readPost(request, 'https://127.0.0.1:3443', scope === 'settings' ? 4096 : 65536)
+    const form = await readPost(request, policy.origin, scope === 'settings' ? 4096 : 65536)
     const password = form.get('password')
     form.delete('password')
     const disable = scope === 'settings' && form.get('action') === 'disable'
@@ -60,10 +75,9 @@ export async function sharedPost(
         (!password.isWellFormed() ||
           password.includes('\0') ||
           Array.from(password).length < 8 ||
-          !policy.validLength(password)))
+          Buffer.byteLength(password) > 1024))
     )
       throw new InvalidInput()
-    if (!policy.allow(scope)) return result(429, '時間をおいて再試行してください。')
     return await handler(form, password, policy)
   } catch (e) {
     return e instanceof InvalidInput

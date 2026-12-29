@@ -1,15 +1,17 @@
 'use server'
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
-import { authClient, localApp, signedIn } from '../../lib/auth'
+import { authClient, signedIn } from '../../lib/auth'
+import { configuredEndpoints } from '../../lib/endpoints'
 import { pageId } from '../../lib/board'
 
 export async function login() {
   const client = await authClient(true)
-  if (!client || (await headers()).get('origin') !== localApp) redirect('/account?error=host')
+  const urls = configuredEndpoints()
+  if (!urls || !client || (await headers()).get('origin') !== urls.site) redirect('/account?error=host')
   const { data, error } = await client.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: localApp + '/auth/callback', skipBrowserRedirect: true },
+    options: { redirectTo: urls.site + '/auth/callback', skipBrowserRedirect: true },
   })
   if (error || !data.url) redirect('/account?error=auth')
   redirect(data.url)

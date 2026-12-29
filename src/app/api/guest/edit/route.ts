@@ -1,6 +1,6 @@
 import { contentEdit, sourceOf } from '../../../../lib/content'
 import { editFields } from '../../../../lib/edits'
-import { result, service, sharedPost } from '../../../../lib/server/shared'
+import { checkLimit, result, service, sharedPost } from '../../../../lib/server/shared'
 
 export async function POST(request: Request) {
   return sharedPost(request, 'guest', async (form, password, policy) => {
@@ -21,7 +21,8 @@ export async function POST(request: Request) {
       .eq('node_id', node)
       .maybeSingle()
     if (!row || row.owner_id !== editFields(form).id('owner')) return deny()
-    if (!policy.allow('guest', row.owner_id)) return result(429, '時間をおいて再試行してください。')
+    const limited = await checkLimit(request, 'guest', row.owner_id)
+    if (limited) return limited
     const { data: credentials } = await db
       .from('user_credentials')
       .select('common_password_hash')

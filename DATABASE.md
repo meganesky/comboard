@@ -1,6 +1,6 @@
 # データベース設計
 
-PostgreSQL / Supabase。公開スキーマ public にアプリ13テーブルを置く。秘密テーブルは分離し、GRANTでクライアントから直接閲覧不可にする。RLS・RPCは SECURITY.md と RPC.md を参照。
+PostgreSQL / Supabase。公開スキーマ public にアプリ14テーブルを置く。秘密テーブルは分離し、GRANTでクライアントから直接閲覧不可にする。RLS・RPCは SECURITY.md と RPC.md を参照。
 
 ## 1. 共通ルール
 
@@ -19,6 +19,7 @@ PostgreSQL / Supabase。公開スキーマ public にアプリ13テーブルを�
 |---|---|
 | game_master | ゲームマスター |
 | default_shortcut_group_master | ゲーム別のショートカットグループ候補 |
+| rate_limits | 共有編集・設定の期間別カウンター |
 | game_dict_master | ゲームごとの表示辞書マスター |
 | default_button_master | デフォルト入力ボタンマスター |
 | user_accounts | 公開ページ・ユーザー管理 |
@@ -223,3 +224,7 @@ INDEX(owner_id)。グループ内並べ替え。node_idは持たない。専用�
 シード用SQLをGitに含める。最初はSF6のgame_master、テンキー方向、6種特殊方向、6攻撃、PP/KKなどの辞書とデフォルトボタン。既存値は上書きしない。辞書は複合一意、ボタンはdict_id一意を利用して冪等なINSERTを書く。game_nameは一意でないため、初期ゲームの識別方法（新規DBへのmigration固定行または、シードで既存件数を検証して選ぶ）を明記し、同名が複数なら勝手に選ばず停止する。IDENTITY採番と競合する手動IDは使わない。ローカルテストのダミーデータは本番シードと分離する。
 
 本書はDDLそのものではない。Codexが実行可能なSQLを作成し、ローカルSupabaseで検証してから依頼者のレビューを受けること。
+
+## rate_limits
+
+主キーは (scope text, target_key text)。attempt_count integer と window_start timestamptz を含む全列が NOT NULL。対象ごとに現在の期間だけを保持し、時間切れ後の最初の操作で開始時刻と回数を上書きする。IPを含むキーはHMAC化する。利用者以外や全体の枠も扱うためアカウントへの外部キーは設けない。pg_cronで毎日18:00 UTCに開始から24時間を超えた行を削除する。日次実行なので保持期間は通常最大約48時間。

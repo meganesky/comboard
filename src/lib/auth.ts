@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
+import { configuredEndpoints } from './endpoints'
 import { cookies } from 'next/headers'
 import type { Database } from '../types/database'
 
@@ -21,15 +22,19 @@ export type AppDatabase = {
   }
 }
 
-export const localApi = 'http://127.0.0.1:54321'
-export const localApp = 'http://127.0.0.1:3000'
-export const cookieOptions = { httpOnly: true, sameSite: 'lax' as const, path: '/' }
+export const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/',
+}
 
 export async function authClient(write = false) {
   const key = process.env.COMBOARD_PUBLISHABLE_KEY
-  if (!key?.startsWith('sb_publishable_')) return null
+  const urls = configuredEndpoints()
+  if (!urls || !key?.startsWith('sb_publishable_')) return null
   const jar = await cookies()
-  return createServerClient<AppDatabase>(localApi, key, {
+  return createServerClient<AppDatabase>(urls.api, key, {
     cookieOptions,
     cookies: {
       getAll: () => jar.getAll(),

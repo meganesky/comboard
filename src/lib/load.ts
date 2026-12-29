@@ -1,13 +1,15 @@
+import { configuredEndpoints } from './endpoints'
 import type { Board, Branch, Combo, Entry, Shortcut } from './board'
 
-// ローカルの公開Data APIのみ。サーバー側から匿名ロールで許可列を取得する。
+// 公開Data APIのみ。サーバー側から匿名ロールで許可列を取得する。
 async function rows<T>(table: string, query: string): Promise<T[]> {
   const apikey = process.env.COMBOARD_PUBLISHABLE_KEY
-  if (!apikey?.startsWith('sb_publishable_')) throw Error('Local public key required')
+  const urls = configuredEndpoints()
+  if (!urls || !apikey?.startsWith('sb_publishable_')) throw Error('Configuration unavailable')
   const result: T[] = []
   for (;;) {
     const response = await fetch(
-      'http://127.0.0.1:54321/rest/v1/' + table + '?' + query + '&limit=500&offset=' + result.length,
+      urls.api + '/rest/v1/' + table + '?' + query + '&limit=500&offset=' + result.length,
       {
         headers: { apikey },
         cache: 'no-store',

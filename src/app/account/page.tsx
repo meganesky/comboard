@@ -1,4 +1,5 @@
-import { accountStatus, authClient, localApp, localApi } from '../../lib/auth'
+import { accountStatus, authClient } from '../../lib/auth'
+import { configuredEndpoints } from '../../lib/endpoints'
 import { headers } from 'next/headers'
 import { login, logout, register, disable } from './actions'
 
@@ -14,14 +15,18 @@ function UserName() {
 
 async function accountContent() {
   const client = await authClient()
+  const urls = configuredEndpoints()
+  if (!urls || (!client && process.env.NODE_ENV === 'production'))
+    return <p>現在ログインを利用できません。</p>
   if (!client) return <p>ログインにはローカルSupabaseと npm run dev:local が必要です。</p>
   const status = await accountStatus()
   if (!status) {
-    if ((await headers()).get('host') !== new URL(localApp).host)
-      return <a href={localApp + '/account'}>ログイン用のローカルURLに移動</a>
-    const response = await fetch(localApi + '/auth/v1/settings', {
+    if ((await headers()).get('host') !== new URL(urls.site).host)
+      return <a href={urls.site + '/account'}>ログイン用のURLに移動</a>
+    const response = await fetch(urls.api + '/auth/v1/settings', {
       headers: { apikey: process.env.COMBOARD_PUBLISHABLE_KEY! },
       cache: 'no-store',
+      redirect: 'error',
     })
     const enabled = response.ok && (await response.json()).external?.google === true
     return (
@@ -32,11 +37,7 @@ async function accountContent() {
             Googleでログイン
           </button>
         </form>
-        {!enabled && (
-          <p role="status">
-            このローカル環境ではGoogleログインが未設定です。設定方法はREADMEをご覧ください。
-          </p>
-        )}
+        {!enabled && <p role="status">現在Googleログインを利用できません。</p>}
       </>
     )
   }

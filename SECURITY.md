@@ -17,11 +17,12 @@ Supabase Auth (Google OAuth) を用いる。ログイン済みかどうかと、
 
 ## 2. GRANT（テーブル・カラム）とRLS（行）
 
-全13テーブルで RLS を有効化。anon/authenticated/PUBLICへの既存の権限とデフォルト権限を確認し、アプリテーブルに付いた不要な権限を明示的に取り消す。以下のSELECTのみ付与。直接のINSERT/UPDATE/DELETE/TRUNCATEおよびシーケンス使用権は付与しない。削除済みの行もGRANTだけでは隠れないためRLSと組み合わせる。
+全14テーブルで RLS を有効化。anon/authenticated/PUBLICへの既存の権限とデフォルト権限を確認し、アプリテーブルに付いた不要な権限を明示的に取り消す。以下のSELECTのみ付与。直接のINSERT/UPDATE/DELETE/TRUNCATEおよびシーケンス使用権は付与しない。削除済みの行もGRANTだけでは隠れないためRLSと組み合わせる。
 
 | テーブル | anon | authenticated |
 |---|---|---|
 | game_master | SELECT 全列 | 同左 |
+| rate_limits | 不可 | 不可 |
 | default_shortcut_group_master | SELECT 全列 | 同左 |
 | game_dict_master | SELECT 全列 | 同左 |
 | default_button_master | SELECT 全列 | 同左 |
@@ -98,11 +99,12 @@ sequenceDiagram
 ```
 
 - 共有パスワードをGETクエリ、URL、Cookie、localStorage、例外メッセージ、監視/APM、ログに保存しない。フォーム入力とPOST通信のみ。HTTPS必須。
+- ゲスト編集API用に service_role へ combo_data(combo_id,node_id)、tree_nodes(node_id,owner_id)、user_credentials(uid,common_password_hash) のSELECTを明示する。既存のプロジェクトで既に付与された広い権限は別途監査する。
 - service_role/secretキーはサーバー専用。NEXT_PUBLIC_を付けない。クライアントバンドル、ブラウザ経由の直接API、ユーザーのJWTで上書きした共有serviceクライアントを作らない。
 - サーバーが照合後のハッシュを同じRPCに渡し、更新直前にアカウント行をロックしてから秘密テーブルを再読込する。NULL/変更済みなら拒否。これでパスワード変更と編集の競合を防ぐ。
 - ハッシュは内部通信の機微情報でもあるのでRPCの引数やPOST bodyのログ・トレーシングも除外する。レスポンスにはハッシュを含めない。
 - 操作・ID・すべての入力値をサーバーでも型/上限/許可リストで検証する。service_role専用RPC側でも操作範囲と対象所有者を検証。shared password用のAPIから汎用SQL・任意RPC・設定/権限操作は選べない。
-- 照合前に共有パスワード操作に分散レート制限をかける。IP/対象の組み合わせに加え対象全体・全体負荷も考慮し、信頼できるIP情報を使う。サーバーレスのプロセス内Mapだけを本番対策にしない。具体基盤・閾値はホスティング確定時に決める。制限サービス障害時は共有編集をfail closedにするか安全に停止。公開前の必須条件。
+- 照合と設定ハッシュ生成の前に consume_rate_limit を呼び、判定不能なら503で停止する。Vercel直結時のみ x-vercel-forwarded-for の単一IPを使い、秘密鍵付きHMAC-SHA256で変換する。開発時はループバック固定。IP情報をDBへそのまま渡さない。詳細はRPC.mdを参照。
 - CSRF対策（同一origin検証、適切なCookie設定、JSON POST等）とサイズ制限。OAuth redirectは許可URLに限定。サーバー側本人確認はsupabase.auth.getUser()等の検証済みAPIを使う。
 - 削除/パスワード無効/不一致は匿名向けに詳細な原因やhashを漏らさず拒否。成功後も認証済みセッションを新設しない。持続ログイン機能は将来。
 
