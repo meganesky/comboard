@@ -411,6 +411,9 @@ isOneToOne: false
 "guest_update_tree_node":
 { Args: { "p_common_combo_text": string,"p_expected_hash": string,"p_inherit_command": boolean,"p_node_id": number,"p_title": string,"p_updated_at": string }; Returns: string
                            },
+"import_combos":
+{ Args: { "p_game_id": number,"p_node_id": number,"p_targets": Json,"p_versions": Json }; Returns: undefined
+                           },
 "import_shortcuts":
 { Args: { "p_game_id": number,"p_items": Json }; Returns: undefined
                            },

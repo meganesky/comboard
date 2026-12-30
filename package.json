@@ -14,6 +14,7 @@
     "test:collaboration": "node tests/collaboration.mjs",
     "dev:shared": "bash scripts/dev-shared.sh",
     "test:shared": "node tests/shared.mjs",
+    "test:combo-transfer": "node tests/combo-transfer.mjs",
     "test:comments": "node tests/comments.mjs"
   },
   "dependencies": {

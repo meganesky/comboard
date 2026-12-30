@@ -143,6 +143,33 @@ select public.register_account(:game,'Ａｂ' || :'suffix') as owner \gset
 select 1/(count(*)=1)::int from public.user_accounts where uid=:owner and page_title='ComBoard';
 select node_id as root from public.tree_nodes where owner_id=:owner \gset
 select updated_at as rt from public.tree_nodes where node_id=:root \gset
+-- 一括登録の途中で失敗した場合は、追加済みの行も取り消す。
+savepoint combo_import;
+select jsonb_build_object('nodes',jsonb_build_object(:root::text,:'rt'),'combos','{}'::jsonb) as snapshot,
+       jsonb_build_object('parent',-1,'existing',:root,'title','root','base','','inherit',false,
+         'combos','[{"title":"one","command":"[p]"},{"title":"one","command":"[p]"}]'::jsonb) as first_node,
+       '{"parent":0,"title":"sub","inherit":false,"base":"[9]","combos":[{"title":"two","command":"[k]"}]}'::jsonb as second_node
+\gset
+select pg_temp.reject(format('select public.import_combos(%s,%s,%L,%L)',:root,:game,:'snapshot',
+    jsonb_build_array(:'first_node'::jsonb, jsonb_set(:'second_node'::jsonb,'{combos,0,title}','""'))),'INVALID_INPUT');
+select 1/(count(*)=0)::int from public.combo_data where node_id=:root;
+select 1/(count(*)=0)::int from public.tree_nodes where parent_id=:root;
+select pg_temp.reject(format('select public.import_combos(%s,-1,%L,%L)',:root,:'snapshot',
+    jsonb_build_array(:'first_node'::jsonb)),'GAME_MISMATCH');
+select pg_temp.reject(format('select public.import_combos(%s,%s,%L,%L)',:root,:game,:'snapshot',
+    jsonb_build_array(:'first_node'::jsonb,jsonb_set(:'second_node'::jsonb,'{parent}','1'))),'INVALID_INPUT');
+set local request.jwt.claim.sub = :'b';
+select pg_temp.reject(format('select public.import_combos(%s,%s,%L,%L)',:root,:game,:'snapshot',
+    jsonb_build_array(:'first_node'::jsonb)),'FORBIDDEN');
+set local request.jwt.claim.sub = :'a';
+select public.import_combos(:root,:game,:'snapshot',
+    jsonb_build_array(:'first_node'::jsonb,:'second_node'::jsonb));
+select 1/(count(*)=1)::int from public.combo_data where node_id=:root and title='one';
+select 1/(count(*)=1)::int from public.tree_nodes n join public.combo_data c using(node_id)
+where n.parent_id=:root and n.common_combo_text='[9]' and not n.inherit_command and c.title='two';
+select pg_temp.reject(format('select public.import_combos(%s,%s,%L,%L)',:root,:game,:'snapshot',
+    jsonb_build_array(:'first_node'::jsonb)),'CONFLICT');
+rollback to combo_import;
 select pg_temp.reject(format('select public.delete_tree_node(%s,%L)',:root,:'rt'),'ROOT_PROTECTED');
 select pg_temp.reject(format('select public.move_tree_node(%s,%s,%L)',:root,:other,:'rt'),'ROOT_PROTECTED');
 select pg_temp.reject(format('select public.update_tree_node(%s,''x'',null,true,%L)',:root,:'rt'),'ROOT_PROTECTED');

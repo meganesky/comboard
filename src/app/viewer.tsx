@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BookOpen,
+  Download,
+  Upload,
   UserRound,
   Pencil,
   Plus,
@@ -25,6 +27,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { authorName, dictionary, inherit, makeTree, type Board } from '../lib/board'
+import { ComboTransfer, type Transfer } from './combo-transfer'
 import { Management } from './management'
 import { Comments } from './comments'
 import { Editor, type Mode } from './editor'
@@ -87,6 +90,7 @@ export default function Viewer({
   const dict = useMemo(() => dictionary(board.entries), [board])
   const root = tree.order[0]
   const initial = tree.order.find((n) => tree.items.has(n.node_id)) ?? root
+  const [transfer, setTransfer] = useState<Transfer>()
   const [editor, setEditor] = useState<{ mode: Mode; combo?: Combo } | null>(null)
   const [selectedId, select] = useState(initial.node_id)
   const id = tree.depth.has(selectedId) ? selectedId : root.node_id
@@ -271,20 +275,37 @@ export default function Viewer({
                 />
               </label>
             </div>
-            {canEdit && !keyword && (
+            {!keyword && (
               <div className="editBar">
-                <button onClick={() => setEditor({ mode: 'updateNode' })}>
-                  <Pencil />
-                  項目を編集
+                <button aria-label="項目をエクスポート" onClick={() => setTransfer({ mode: 'export' })}>
+                  <Download />
+                  エクスポート
                 </button>
-                <button onClick={() => setEditor({ mode: 'createNode' })}>
-                  <Plus />
-                  子項目
-                </button>
-                <button className="share" onClick={() => setEditor({ mode: 'createCombo' })}>
-                  <Plus />
-                  コンボ
-                </button>
+                {uid && (owner || delegated) && (
+                  <button
+                    aria-label="コンボをインポート"
+                    onClick={() => setTransfer({ mode: 'import', owner: uid })}
+                  >
+                    <Upload />
+                    インポート
+                  </button>
+                )}
+                {canEdit && (
+                  <>
+                    <button onClick={() => setEditor({ mode: 'updateNode' })}>
+                      <Pencil />
+                      項目を編集
+                    </button>
+                    <button onClick={() => setEditor({ mode: 'createNode' })}>
+                      <Plus />
+                      子項目
+                    </button>
+                    <button className="share" onClick={() => setEditor({ mode: 'createCombo' })}>
+                      <Plus />
+                      コンボ
+                    </button>
+                  </>
+                )}
               </div>
             )}
             {!rows.length && (
@@ -329,6 +350,14 @@ export default function Viewer({
                 <div className="headline">
                   <span className="number">{String(i + 1).padStart(2, '0')}</span>
                   <h3>{combo.title}</h3>
+                  <button
+                    className="copy"
+                    title="このコンボをエクスポート"
+                    aria-label={combo.title + 'をエクスポート'}
+                    onClick={() => setTransfer({ mode: 'export', combo })}
+                  >
+                    <Download />
+                  </button>
                   {canEdit && !keyword && (
                     <button
                       className="copy"
@@ -365,6 +394,15 @@ export default function Viewer({
         </div>
         {sample && <footer>表示サンプルです。コンボの内容とダメージは架空のものです。</footer>}
       </main>
+      {transfer && (
+        <ComboTransfer
+          transfer={transfer}
+          board={board}
+          tree={tree}
+          id={transfer.mode === 'export' && transfer.combo ? transfer.combo.node_id : id}
+          close={() => setTransfer(undefined)}
+        />
+      )}
       {canEdit && editor && (
         <Editor
           {...editor}

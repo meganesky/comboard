@@ -354,6 +354,9 @@ h3 {
 .sep img {
   height: 20px;
 }
+.commands ruby {
+  ruby-align: center;
+}
 rt {
   font-size: 12px;
 }
@@ -1056,4 +1059,33 @@ fieldset:disabled button {
   flex: none;
   width: 17px;
   padding: 0;
+}
+
+.comboTransfer .panel {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.comboTransfer .carry input {
+  flex: none;
+  width: 17px;
+  padding: 0;
+}
+.comboTransfer .formActions {
+  flex-wrap: wrap;
+}
+.comboTransfer summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.comboTransfer .preview {
+  margin-top: 8px;
+}
+.comboTransfer .importWarnings {
+  background: #fff6df;
+  color: #764309;
+  padding: 12px;
+  border-radius: 8px;
+}
+.comboTransfer .preview p {
+  white-space: pre-wrap;
 }
