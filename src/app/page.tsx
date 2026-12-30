@@ -4,6 +4,7 @@ import { demo } from '../lib/demo'
 import { loadBoard } from '../lib/load'
 import { accountStatus, signedIn } from '../lib/auth'
 import { sharedPolicy } from '../lib/server/shared'
+import { sessionExpiry } from '../lib/server/shared-session'
 import Viewer from './viewer'
 
 function Unavailable({ failed = false }) {
@@ -59,9 +60,12 @@ export default async function Page({
   const uid = id === undefined ? null : pageId(id)
   const permissions =
     uid && status?.status === 'active' ? await access(uid, status.uid).catch(() => null) : null
+  const shared = !!uid && !!sharedPolicy()
+  const expires = shared && uid ? await sessionExpiry(uid).catch(() => null) : null
   return (
     <Viewer
-      shared={!!uid && !!sharedPolicy()}
+      shared={shared}
+      sharedExpiry={expires}
       uid={uid}
       delegated={!!permissions?.delegated}
       editors={permissions?.editors}

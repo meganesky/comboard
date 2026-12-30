@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import {
   BookOpen,
   Download,
@@ -33,6 +33,8 @@ import { Management } from './management'
 import { Comments } from './comments'
 import { Editor, RecordActions, type EditorRequest } from './editor'
 import { Commands } from './commands'
+import { useRouter } from 'next/navigation'
+import { postShared } from '../lib/shared-client'
 
 function CopyButton({ value }: { value?: string }) {
   const [state, set] = useState('')
@@ -69,12 +71,14 @@ export default function Viewer({
   delegated,
   editors,
   shared,
+  sharedExpiry,
   signed,
   canPost,
 }: {
   board: Board
   children: ReactNode
   shared: boolean
+  sharedExpiry: number | null
   uid: number | null
   delegated: boolean
   editors?: number[]
@@ -85,6 +89,36 @@ export default function Viewer({
 }) {
   const author = authorName(board.account.user_name, uid)
   const guest = shared && !owner && !delegated
+  const router = useRouter()
+  const [ended, setEnded] = useState<number | null>(null)
+  const [releasing, release] = useTransition()
+  const [releaseError, setReleaseError] = useState('')
+  const remembered = sharedExpiry !== null && ended !== sharedExpiry
+  useEffect(() => {
+    if (!sharedExpiry) return
+    const timer = setTimeout(() => setEnded(sharedExpiry), Math.max(0, sharedExpiry - Date.now()))
+    return () => clearTimeout(timer)
+  }, [sharedExpiry])
+  function endSession() {
+    setEnded(sharedExpiry)
+    setReleaseError('')
+    router.refresh()
+  }
+  function revoke() {
+    if (!uid || releasing) return
+    const form = new FormData()
+    form.set('owner', String(uid))
+    release(async () => {
+      try {
+        const result = await postShared('/api/guest/revoke', form)
+        if (result.error) setReleaseError(result.error)
+        else endSession()
+      } catch {
+        setReleaseError('解除結果を確認できません。再読み込みして確認してください。')
+      }
+    })
+  }
+  const sessionOwner = guest && remembered && uid ? uid : undefined
   const canEdit = owner || delegated || guest
   const tree = useMemo(() => makeTree(board.nodes, board.combos), [board])
   const dict = useMemo(() => dictionary(board.entries), [board])
@@ -170,6 +204,15 @@ export default function Viewer({
           </div>
           <h1>{board.account.page_title}</h1>
           {author && <div style={{ overflowWrap: 'anywhere' }}>作成者　{author}</div>}
+          {remembered && (
+            <div className="managementBar">
+              <strong>{guest ? '共有編集中' : 'この端末に共有編集を記憶中'}</strong>
+              <button className="settings" disabled={releasing} onClick={revoke}>
+                この端末の共有編集を解除
+              </button>
+              {releaseError && <small role="alert">{releaseError}</small>}
+            </div>
+          )}
           {delegated && <small>編集権限があります</small>}
           {owner && uid && (
             <div className="managementBar">
@@ -302,6 +345,8 @@ export default function Viewer({
                       up={siblings[position - 1]?.node_id}
                       down={siblings[position + 1]?.node_id}
                       guest={guest}
+                      sessionOwner={sessionOwner}
+                      onExpired={endSession}
                       open={setEditor}
                     />
                     <button onClick={() => setEditor({ mode: 'createNode' })}>
@@ -373,6 +418,8 @@ export default function Viewer({
                       up={rows[i - 1]?.combo.combo_id}
                       down={rows[i + 1]?.combo.combo_id}
                       guest={guest}
+                      sessionOwner={sessionOwner}
+                      onExpired={endSession}
                       open={setEditor}
                     />
                   )}
@@ -416,6 +463,8 @@ export default function Viewer({
         <Editor
           {...editor}
           guestOwner={guest && uid ? uid : undefined}
+          remembered={remembered}
+          onExpired={endSession}
           node={current.at(-1)!}
           board={board}
           tree={tree}

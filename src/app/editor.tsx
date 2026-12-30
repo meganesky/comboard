@@ -37,6 +37,8 @@ export function RecordActions({
   up,
   down,
   guest,
+  sessionOwner,
+  onExpired,
   open,
 }: {
   node: Branch
@@ -44,8 +46,11 @@ export function RecordActions({
   up?: number
   down?: number
   guest: boolean
+  sessionOwner?: number
+  onExpired: () => void
   open: (request: EditorRequest) => void
 }) {
+  const router = useRouter()
   const [busy, start] = useTransition()
   const [error, setError] = useState('')
   const label = combo?.title ?? '項目'
@@ -53,7 +58,7 @@ export function RecordActions({
   function reorder(target?: number) {
     if (!target || busy) return
     const mode = combo ? 'orderCombo' : 'orderNode'
-    if (guest) {
+    if (guest && !sessionOwner) {
       open({ mode, combo, target })
       return
     }
@@ -65,8 +70,17 @@ export function RecordActions({
     setError('')
     start(async () => {
       try {
-        const result = await edit(form)
-        if (result.error) setError(result.error)
+        if (sessionOwner) {
+          form.set('owner', String(sessionOwner))
+          form.set('session', '1')
+          const result = await postShared('/api/guest/edit', form)
+          if (result.expired) onExpired()
+          if (result.error) setError(result.error)
+          else router.refresh()
+        } else {
+          const result = await edit(form)
+          if (result.error) setError(result.error)
+        }
       } catch {
         setError('並び順を確認できません。再読み込みしてください。')
       }
@@ -239,6 +253,8 @@ export function Editor({
   mode: action,
   target,
   guestOwner,
+  remembered,
+  onExpired,
   combo,
   node,
   tree,
@@ -248,6 +264,8 @@ export function Editor({
   pick,
 }: {
   guestOwner?: number
+  remembered: boolean
+  onExpired: () => void
   mode: Mode
   target?: number
   combo?: Combo
@@ -288,17 +306,21 @@ export function Editor({
     if (busy || conflict) return
     const form = new FormData(event.currentTarget)
     if (guestOwner) {
-      const field = event.currentTarget.querySelector<HTMLInputElement>('input[type=password]')
-      if (!field?.reportValidity()) return
       form.set('owner', String(guestOwner))
-      form.set('password', field.value)
-      field.value = ''
+      if (remembered) form.set('session', '1')
+      else {
+        const field = event.currentTarget.querySelector<HTMLInputElement>('input[type=password]')
+        if (!field?.reportValidity()) return
+        form.set('password', field.value)
+        field.value = ''
+      }
     }
     setError('')
     startTransition(async () => {
       try {
         const result = guestOwner ? await postShared('/api/guest/edit', form) : await edit(form)
         if (result.error) {
+          if ('expired' in result && result.expired) onExpired()
           setError(result.error)
           setConflict(!!result.conflict)
           return
@@ -434,12 +456,26 @@ export function Editor({
             コンボベースや継承設定、移動先によって配下の表示が変わります。ダメージは自動で変わりません。
           </small>
         )}
-        {guestOwner && (
-          <label>
-            共有パスワード（操作ごとに入力）
-            <input required type="password" autoComplete="off" minLength={8} />
-          </label>
-        )}
+        {guestOwner &&
+          (remembered ? (
+            <small>共有編集中</small>
+          ) : (
+            <>
+              <label>
+                共有パスワード
+                <input required type="password" autoComplete="off" minLength={8} />
+              </label>
+              <div>
+                <label className="carry">
+                  <input type="checkbox" name="remember" value="1" />
+                  この端末で7日間、共有編集を記憶する
+                </label>
+                <small>
+                  このページの編集や削除をパスワードなしで行えます。共用端末では選択しないでください。
+                </small>
+              </div>
+            </>
+          ))}
         {error && <div role="alert">{error}</div>}
         <div className="formActions">
           <button type="button" disabled={busy} onClick={close}>

@@ -57,7 +57,7 @@ export function result(status: number, error?: string, created?: number) {
 
 export async function sharedPost(
   request: Request,
-  scope: 'guest' | 'settings',
+  scope: 'guest' | 'settings' | 'revoke',
   handler: (form: FormData, password: string, policy: SharedPolicy) => Promise<Response>,
 ) {
   try {
@@ -65,9 +65,13 @@ export async function sharedPost(
     if (!policy) return result(503, '共有編集は停止中です。')
     if (request.headers.get('x-forwarded-proto') !== 'https')
       return result(403, 'HTTPSで接続してください。')
-    const form = await readPost(request, policy.origin, scope === 'settings' ? 4096 : 65536)
+    const form = await readPost(request, policy.origin, scope === 'guest' ? 65536 : 4096)
     const password = form.get('password')
     form.delete('password')
+    if (scope === 'revoke' || (scope === 'guest' && form.get('session') === '1')) {
+      if (password !== null || form.has('remember')) throw new InvalidInput()
+      return await handler(form, '', policy)
+    }
     const disable = scope === 'settings' && form.get('action') === 'disable'
     if (
       typeof password !== 'string' ||

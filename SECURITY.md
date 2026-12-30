@@ -77,7 +77,7 @@ SECURITY DEFINERは役割を理解して必要な処理だけに使用。関数�
 - サーバーの認証済みセッションを検証し、新パスワードをサーバー側でハッシュ化。service_role専用の設定RPCで認証済みUUIDの所有者だけを更新し、同一トランザクションでアカウントのupdated_atも更新する。無効化はNULLをセット。現在のハッシュの公開/取得UIなし。
 - admin_password_hashは将来用。初期の管理操作はGoogle認証＋所有者確認に限定。
 
-### 投稿・編集（各操作ごとに入力）
+### 投稿・編集（パスワード入力時）
 
 ```mermaid
 sequenceDiagram
@@ -106,7 +106,13 @@ sequenceDiagram
 - 操作・ID・すべての入力値をサーバーでも型/上限/許可リストで検証する。service_role専用RPC側でも操作範囲と対象所有者を検証。shared password用のAPIから汎用SQL・任意RPC・設定/権限操作は選べない。
 - 照合と設定ハッシュ生成の前に consume_rate_limit を呼び、判定不能なら503で停止する。Vercel直結時のみ x-vercel-forwarded-for の単一IPを使い、秘密鍵付きHMAC-SHA256で変換する。開発時はループバック固定。IP情報をDBへそのまま渡さない。詳細はRPC.mdを参照。
 - CSRF対策（同一origin検証、適切なCookie設定、JSON POST等）とサイズ制限。OAuth redirectは許可URLに限定。サーバー側本人確認はsupabase.auth.getUser()等の検証済みAPIを使う。
-- 削除/パスワード無効/不一致は匿名向けに詳細な原因やhashを漏らさず拒否。成功後も認証済みセッションを新設しない。持続ログイン機能は将来。
+- 削除/パスワード無効/不一致は匿名向けに詳細な原因やhashを漏らさず拒否。Supabase Authのログイン状態は変更しない。
+
+### 共有編集の記憶
+
+- 明示的に希望し編集が成功した場合だけ、サーバーで生成した32バイトの乱数をページ別のCookieに設定する。名前は `__Host-comboard_edit_<UID>`、HttpOnly、Secure、SameSite=Lax、Path=/、Domain指定なし、Max-Age=604800。CookieとSet-Cookieもログに残さない。
+- DBにはトークンのSHA-256ダイジェストだけを渡す。画面に渡すのは有効期限だけ。再利用時もHTTPS、Origin、JSON、投稿制限、編集対象の所有者とDB上の有効期限を検証する。権限はツリーとコンボの共有操作に限る。
+- 発行から168時間で固定失効。手動解除は該当ページのトークンだけを削除する。パスワード変更・無効化・退会時はその所有者の全端末分を削除する。ログアウトとは独立しているため共用端末での利用を避ける。
 
 ## 5. コンテンツと安全性
 

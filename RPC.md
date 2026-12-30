@@ -54,6 +54,12 @@ delete_account:
 
 ## 2. 編集権・共有パスワード
 
+共有編集の記憶用RPCはservice_role専用とする。
+
+- guest_session_expiry は画面表示用に期限またはNULLを返す。
+- guest_session_edit は所有者をロックし、対象の所属を検査する。照合済みハッシュ指定時は現行値と比較し、既存ゲスト操作の成功と同一トランザクションで発行する。省略時はページとトークンの組に対して有効期限を再検証する。実行できるのは項目・コンボの追加、更新、移動、削除、並び替えだけ。
+- guest_revoke_session は同じ所有者ロックで該当セッションを削除する。set_common_password と delete_account は全端末分を削除し、編集中の失効と競合しないようにする。
+
 | RPC | 許可 | 引数 | 動作 |
 |---|---|---|---|
 | grant_editor | authenticated (owner) | p_editor_id bigint | 双方有効、自分不可、INSERT ON CONFLICT DO NOTHING |
@@ -66,7 +72,7 @@ set_common_passwordはNext.jsサーバーで検証したAuth UUIDを渡す。通
 
 ## 3. ツリー
 
-次の関数は通常版 (authenticated) と共有パスワード専用版 (service_role) を設ける。共通内部実装は外部から実行できないよう権限を制限する。通常版はauth.uid()由来の認可のみ、ゲスト版はサーバー検証済みhashと最新hashの一致のみ。ブラウザから認証方式や権限フラグを直接選べる汎用RPCを公開しない。
+次の関数は通常版 (authenticated) と共有パスワード専用版 (service_role) を設ける。共通内部実装は外部から実行できないよう権限を制限する。通常版はauth.uid()由来の認可のみ、ゲスト版はパスワード照合済みまたは有効な共有編集セッションに限る。ブラウザから認証方式や権限フラグを直接選べる汎用RPCを公開しない。
 
 | RPC | 引数 | 動作 |
 |---|---|---|

@@ -35,12 +35,13 @@ try {
     if (status !== expected) throw Error(String(status))
     assert(!(await input.inputValue()))
   }
-  async function edit(password, expected) {
-    const response = await guest.request.post(origin + '/api/guest/edit', {
+  async function edit(password, expected, client = guest, remember = false) {
+    const response = await client.request.post(origin + '/api/guest/edit', {
       headers: { Origin: origin },
       maxRedirects: 0,
       data: {
-        password,
+        ...(password ? { password } : { session: '1' }),
+        ...(remember ? { remember: '1' } : {}),
         owner: String(uid),
         action: 'createNode',
         target: String(root.node_id),
@@ -48,7 +49,7 @@ try {
       },
     })
     assert.equal(response.status(), expected)
-    assert(!(await response.text()).includes(password))
+    if (password) assert(!(await response.text()).includes(password))
   }
   step = 'set'
   await settings(secret)
@@ -70,20 +71,55 @@ try {
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   assert.equal((await saved).status(), 200)
   await dialog.waitFor({ state: 'hidden' })
+  const session = async () =>
+    (await guest.cookies(origin)).find((c) => c.name === '__Host-comboard_edit_' + uid)
+  assert(!(await session()))
   step = 'guest reorder'
   await visitor.getByRole('button', { name: '項目を上へ' }).click()
   assert(await field.evaluate((input) => input.required && !input.value))
   await delay()
   await field.fill(secret)
+  await dialog.locator('[name=remember]').check()
   const ordered = visitor.waitForResponse((r) => r.url().endsWith('/api/guest/edit'))
   await dialog.getByRole('button', { name: '並び替える' }).click()
   assert.equal((await ordered).status(), 200)
   await dialog.waitFor({ state: 'hidden' })
   await visitor.locator('button.pick').nth(1).filter({ hasText: '共有テスト' }).waitFor()
+  step = 'remember'
+  const release = visitor.getByRole('button', { name: 'この端末の共有編集を解除' })
+  await release.waitFor()
+  const cookie = await session()
+  assert(cookie?.secure && cookie.httpOnly && cookie.sameSite === 'Lax' && cookie.path === '/')
+  assert(Math.abs(cookie.expires - Date.now() / 1000 - 604800) < 60)
+  const replay = await context()
+  await replay.addCookies([cookie])
+  await delay()
+  await edit(null, 200)
+  step = 'revoke'
+  await release.click()
+  await release.waitFor({ state: 'hidden' })
+  assert(!(await session()))
+  await delay()
+  await edit(null, 401, replay)
+  await delay()
+  await edit(secret, 200, guest, true)
+  await visitor.reload({ waitUntil: 'networkidle' })
+  await release.waitFor()
+  await visitor.getByRole('button', { name: '子項目', exact: true }).click()
+  await dialog.locator('[name=title]').fill('入力保持')
+  assert.equal(await field.count(), 0)
   step = 'change'
   await page.reload({ waitUntil: 'networkidle' })
   await click('編集権限')
   await settings(changed)
+  await delay()
+  step = 'expired'
+  const stale = visitor.waitForResponse((r) => r.url().endsWith('/api/guest/edit'))
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  assert.equal((await stale).status(), 401)
+  await field.waitFor()
+  assert.equal(await dialog.locator('[name=title]').inputValue(), '入力保持')
+  assert(!(await session()))
   await delay()
   step = 'old'
   await edit(secret, 403)
@@ -98,7 +134,9 @@ try {
   await delay()
   step = 'disabled'
   await edit(changed, 403)
-  console.log('OK settings, guest edit and reorder, rate limit, rotation, disable')
+  console.log(
+    'OK settings, guest edit, session, revoke, stale draft and reorder, rate limit, rotation, disable',
+  )
 } catch (e) {
   console.error(
     'Failed:',

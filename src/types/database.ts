@@ -165,6 +165,26 @@ isOneToOne: false
                   Relationships: [
 
                   ]
+                },"shared_edit_sessions": {
+                  Row: {
+                    "created_at": string,"expires_at": string,"owner_id": number,"session_id": number,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at": string,"expires_at": string,"owner_id": number,"session_id"?: never,"token_hash": string
+                  }
+                  Update: {
+                    "created_at"?: string,"expires_at"?: string,"owner_id"?: number,"session_id"?: never,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shared_edit_sessions_owner_fk"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "user_accounts"
+      referencedColumns: ["uid"]
+    }
+                  ]
                 },"tree_nodes": {
                   Row: {
                     "common_combo_text": string | null,"created_at": string,"deleted_at": string | null,"inherit_command": boolean,"node_id": number,"owner_id": number,"parent_id": number | null,"priority": number,"title": string,"updated_at": string
@@ -404,6 +424,15 @@ isOneToOne: false
                            },
 "guest_reorder_tree_node":
 { Args: { "p_expected_hash": string,"p_node_id": number,"p_swap_node_id": number,"p_updated_at": string }; Returns: undefined
+                           },
+"guest_revoke_session":
+{ Args: { "p_owner": number,"p_token_hash": string }; Returns: undefined
+                           },
+"guest_session_edit":
+{ Args: { "p_args": Json,"p_expected_hash"?: string,"p_operation": string,"p_owner": number,"p_token_hash": string }; Returns: number
+                           },
+"guest_session_expiry":
+{ Args: { "p_owner": number,"p_token_hash": string }; Returns: string
                            },
 "guest_update_combo":
 { Args: { "p_combo_id": number,"p_combo_text": string,"p_damage": number,"p_description": string,"p_expected_hash": string,"p_title": string,"p_updated_at": string }; Returns: string

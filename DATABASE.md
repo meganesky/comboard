@@ -237,3 +237,9 @@ INDEX(owner_id)。グループ内並べ替え。node_idは持たない。専用�
 ## comment_data
 
 comment_id（bigint identity PK）、combo_id（combo_dataへのFK）、author_id（user_accountsへのFK）、content（前後空白除去後1〜500文字）、created_at（timestamptz）、deleted_at（timestamptz、論理削除時のみ）。両FKはON DELETE RESTRICT。ページ所有者はコンボの所属から取得する。未削除行だけを (combo_id, created_at DESC, comment_id DESC) で索引化する。削除済みも含め投稿日時から所有ページの保持日数を経過した行を毎日19時UTC（日本時間翌4時）にpg_cronで物理削除。親の削除状況は掃除に影響しない。
+
+## shared_edit_sessions（共有編集の記憶）
+
+session_id は採番主キー。owner_id は user_accounts.uid への外部キー。token_hash は一意な64桁の小文字16進文字列。created_at と expires_at は timestamptz で、差を168時間に制約する。全列NOT NULL。トークン照合は一意索引、所有者単位の一括失効と期限切れ掃除にはそれぞれ owner_id と expires_at の索引を使う。
+
+RLS有効。直接アクセスを許可せず、サーバー専用RPCを通す。期限判定は編集時に行い、pg_cron が毎日日本時間5時に期限切れ行を削除する。

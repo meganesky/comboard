@@ -19,7 +19,7 @@ declare
     r record;
     role_name text;
 begin
-    assert (select count(*) = 15 and bool_and(relrowsecurity) from pg_class
+    assert (select count(*) = 16 and bool_and(relrowsecurity) from pg_class
         where relnamespace = 'public'::regnamespace and relkind = 'r');
     foreach role_name in array array['anon','authenticated'] loop
         for r in select oid, relkind from pg_class where relnamespace = 'public'::regnamespace loop
@@ -335,17 +335,48 @@ select uid,common_password_hash from public.user_credentials limit 0;
 do $$
 declare
     v_actor uuid := auth.uid();
+    v_owner bigint;
+    v_key text := replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-','');
+    v_args jsonb;
+    v_end timestamptz;
     v_token text := gen_random_uuid()::text;
     v_root bigint;
     v_node bigint;
 begin
-    select node_id into strict v_root from public.tree_nodes
+    select node_id,owner_id into strict v_root,v_owner from public.tree_nodes
     where node_id=current_setting('comboard.test_root')::bigint;
     perform public.set_common_password(v_actor,v_token);
     v_node := public.guest_create_tree_node(v_root,'guest',v_token);
     perform public.guest_create_combo(v_node,'guest','',null,null,v_token);
+    v_args := jsonb_build_object('p_parent_id',v_root,'p_title','remember');
+    assert not has_table_privilege('service_role','public.shared_edit_sessions','SELECT');
+    assert not has_table_privilege('authenticated','public.shared_edit_sessions','SELECT');
+    assert not has_table_privilege('anon','public.shared_edit_sessions','SELECT');
+    begin
+        perform public.guest_session_edit(v_owner,v_key,'create_tree_node',v_args,gen_random_uuid()::text);
+        raise exception 'STALE_ACCEPTED';
+    exception when raise_exception then
+        if sqlerrm <> 'FORBIDDEN' then raise; end if;
+    end;
+    assert public.guest_session_expiry(v_owner,v_key) is null;
+    perform public.guest_session_edit(v_owner,v_key,'create_tree_node',v_args,v_token);
+    v_end := public.guest_session_expiry(v_owner,v_key);
+    assert v_end > now();
+    assert public.guest_session_expiry(v_owner+1,v_key) is null;
+    perform public.guest_session_edit(v_owner,v_key,'create_tree_node',v_args);
+    assert public.guest_session_expiry(v_owner,v_key) = v_end;
+    perform public.guest_revoke_session(v_owner,v_key);
+    begin
+        perform public.guest_session_edit(v_owner,v_key,'create_tree_node',v_args);
+        raise exception 'REVOKED_ACCEPTED';
+    exception when raise_exception then
+        if sqlerrm <> 'SESSION_EXPIRED' then raise; end if;
+    end;
     for i in 1..2 loop
+        perform public.set_common_password(v_actor,v_token);
+        perform public.guest_session_edit(v_owner,v_key,'create_tree_node',v_args,v_token);
         perform public.set_common_password(v_actor,case when i=1 then gen_random_uuid()::text end);
+        assert public.guest_session_expiry(v_owner,v_key) is null;
         begin
             perform public.guest_create_tree_node(v_root,'invalid',v_token);
             raise exception 'STALE_ACCEPTED';
@@ -356,6 +387,29 @@ begin
 end;
 $$;
 reset role;
+do $$
+declare
+    v_job text;
+    v_owner bigint;
+    v_key text := replace(gen_random_uuid()::text,'-','') || replace(gen_random_uuid()::text,'-','');
+begin
+    select owner_id into strict v_owner from public.tree_nodes where node_id=current_setting('comboard.test_root')::bigint;
+    assert not exists (select from public.shared_edit_sessions where owner_id=v_owner);
+    perform public.set_common_password(auth.uid(),gen_random_uuid()::text);
+    insert into public.shared_edit_sessions(owner_id,token_hash,created_at,expires_at)
+    values(v_owner,reverse(v_key),now(),now()+interval '168 hours');
+    assert public.guest_session_expiry(v_owner,reverse(v_key)) is not null;
+    insert into public.shared_edit_sessions(owner_id,token_hash,created_at,expires_at)
+    values(v_owner,v_key,now()-interval '192 hours',now()-interval '24 hours');
+    assert public.guest_session_expiry(v_owner,v_key) is null;
+    select command into strict v_job from cron.job where jobname='comboard-shared-session-cleanup';
+    execute v_job;
+    assert not exists (select from public.shared_edit_sessions where token_hash=v_key);
+    assert public.guest_session_expiry(v_owner,reverse(v_key)) is not null;
+    perform public.delete_account();
+    assert not exists (select from public.shared_edit_sessions where owner_id=v_owner);
+end;
+$$;
 explain (analyze,buffers) select node_id from public.tree_nodes where owner_id=:owner;
 explain (analyze,buffers) select node_id from public.tree_nodes where parent_id=:root;
 explain (analyze,buffers) select combo_id from public.combo_data where node_id=:n;

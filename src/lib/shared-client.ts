@@ -1,5 +1,5 @@
 export async function postShared(
-  path: '/api/guest/edit' | '/api/account/common-password',
+  path: '/api/guest/edit' | '/api/guest/revoke' | '/api/account/common-password',
   form: FormData,
 ) {
   if (location.protocol !== 'https:') throw Error('HTTPS required')
@@ -13,6 +13,10 @@ export async function postShared(
   })
   const data = (await response.json()) as { created?: number; error?: string }
   if (!response.ok)
-    return { error: data.error ?? '操作に失敗しました。', conflict: response.status === 409 }
+    return {
+      error: data.error ?? '操作に失敗しました。',
+      conflict: response.status === 409,
+      expired: response.status === 401,
+    }
   return { created: data.created }
 }
