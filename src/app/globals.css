@@ -1089,3 +1089,47 @@ fieldset:disabled button {
 .comboTransfer .preview p {
   white-space: pre-wrap;
 }
+
+.guideSwitch {
+  display: flex;
+  margin: 16px 18px 0;
+  padding: 4px;
+  border-radius: 10px;
+  background: #edf2fa;
+}
+.guideSwitch button {
+  flex: 1;
+  justify-content: center;
+  font-size: 14px;
+  padding: 8px 2px;
+  border-radius: 7px;
+}
+.guideSwitch [aria-pressed='true'] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 4px #14223c1a;
+}
+.aiGuide {
+  padding: 16px 20px 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.aiGuide p {
+  padding: 0;
+}
+.aiGuide .quiet {
+  color: var(--blue);
+  justify-content: center;
+}
+.aiGuide summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.aiGuide pre {
+  margin-top: 8px;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  background: #f5f8fc;
+  border-radius: 8px;
+}

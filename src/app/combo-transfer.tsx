@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { X } from 'lucide-react'
 import { dictionary, makeTree, type Board, type Combo } from '../lib/board'
-import { comboPrompt, exportCombos, maxBytes, sizeError } from '../lib/combo-file'
+import { PromptCopy } from './prompt-copy'
+import { exportCombos, maxBytes, sizeError } from '../lib/combo-file'
 import type { ImportPreview } from '../lib/combo-import'
 import { importCombos } from './combo-import-action'
 import { Commands } from './commands'
@@ -14,8 +15,6 @@ export function ComboTransfer({ board, tree, id, transfer, close }: Props & { tr
   const [busy, start] = useTransition()
   const [errors, setErrors] = useState<string[]>([])
   const [source, setSource] = useState('')
-  const [copied, setCopied] = useState(false)
-  const [showPrompt, setShowPrompt] = useState(false)
   const [check, setCheck] = useState<{ preview: ImportPreview; version: string }>()
   const [saved, setSaved] = useState(false)
   const [all, setAll] = useState(() => !tree.items.get(id)?.length && tree.children.has(id))
@@ -51,14 +50,6 @@ export function ComboTransfer({ board, tree, id, transfer, close }: Props & { tr
       close()
     } catch (e) {
       setErrors([e instanceof Error ? e.message : '出力できませんでした。'])
-    }
-  }
-  async function prompt() {
-    try {
-      await navigator.clipboard.writeText(comboPrompt(board))
-      setCopied(true)
-    } catch {
-      setShowPrompt(true)
     }
   }
   function load(file: File) {
@@ -235,20 +226,7 @@ export function ComboTransfer({ board, tree, id, transfer, close }: Props & { tr
               先頭の項目は取り込み先に統合し、子項目は同名なら既存の設定を優先します。上限は800
               KiB・100項目・10階層・500コンボです。
             </small>
-            <button className="quiet" onClick={prompt}>
-              {copied ? 'コピーしました' : 'AI向けプロンプトをコピー'}
-            </button>
-            {showPrompt && (
-              <label>
-                プロンプトを選択してコピーしてください
-                <textarea
-                  readOnly
-                  rows={5}
-                  onFocus={(e) => e.target.select()}
-                  value={comboPrompt(board)}
-                />
-              </label>
-            )}
+            <PromptCopy board={board} />
             <label>
               ファイルを選択
               <input

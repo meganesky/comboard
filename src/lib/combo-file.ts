@@ -176,7 +176,7 @@ export function readCombos(source: string, game: string) {
   return result
 }
 
-export function comboPrompt(board: Board) {
+export function promptSections(board: Board) {
   const game = gameCode(board.game)
   const example = {
     version: 1,
@@ -199,17 +199,36 @@ export function comboPrompt(board: Board) {
     ],
   }
   return [
-    board.game +
-      'のコンボを以下のComBoard形式で作成してください。出力はJSONのみ。Markdownの囲み・解説は不要です。',
-    JSON.stringify(example, null, 2),
-    'versionとgameは例の値を使用。nodesの先頭階層は選択中の項目に統合されます。子項目はchildrenに同じ構造で記述。配列順に登録。IDは不要です。',
-    '各titleは必須で1〜100文字。commandは必須（空文字可）。base、command、descriptionは各4000文字以内。damageは0〜2147483647の整数、不明ならnull。damage、descriptionは省略可。',
-    'baseは共通コマンドです。先頭のbaseは直下の本文と継承する新規の子のbaseに結合します。子はinheritがfalseなら上位の継承を切り、自身のbaseから開始。省略時はtrue。本文には継承分を重ねて書かないでください。',
-    '800 KiB、項目合計100件、先頭を含む10階層、コンボ合計500件以内。区切りは > 、同時押しは[キー+キー]、技名は([キー],技名)。',
-    '利用できるコマンド一覧（キーと表示）',
-    ...Array.from(
-      new Map(board.entries.map((e) => [e.source_word, e.dest_word])),
-      ([key, label]) => '[' + key + '] ' + label,
-    ),
-  ].join('\n')
+    {
+      title: 'JSONフォーマット',
+      body:
+        board.game +
+        'のコンボを以下のComBoard形式で作成してください。出力はJSONのみ。Markdownの囲みや解説は不要です。\nversionとgameは記入例の値を使い、nodesに項目を、各項目のcombosにコンボを、childrenに子項目を配列で記述してください。表示順は配列順です。IDは不要です。',
+    },
+    { title: '記入例', body: JSON.stringify(example, null, 2) },
+    {
+      title: '対応コマンド一覧',
+      body: [
+        '区切りは > 、同時押しは[キー+キー]、技名は([キー],技名)。',
+        ...Array.from(
+          new Map(board.entries.map((e) => [e.source_word, e.dest_word])),
+          ([key, label]) => '[' + key + '] ' + label,
+        ),
+      ].join('\n'),
+    },
+    {
+      title: '入力制限・注意事項',
+      body: [
+        '各titleは必須で1〜100文字。commandは必須（空文字可）。base、command、descriptionは各4000文字以内。damageは0〜2147483647の整数、不明ならnull。damage、descriptionは省略可。',
+        'nodesの先頭階層は選択中の項目に統合されます。baseは共通コマンドです。先頭のbaseは直下の本文と継承する新規の子のbaseに結合します。子はinheritがfalseなら上位の継承を切り、自身のbaseから開始。省略時はtrue。本文には継承分を重ねて書かないでください。',
+        '800 KiB、項目合計100件、先頭を含む10階層、コンボ合計500件以内。',
+      ].join('\n'),
+    },
+  ]
+}
+
+export function comboPrompt(board: Board) {
+  return promptSections(board)
+    .map((section) => section.body)
+    .join('\n\n')
 }

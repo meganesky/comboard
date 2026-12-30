@@ -27,6 +27,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { authorName, dictionary, inherit, makeTree, type Board } from '../lib/board'
+import { PromptCopy } from './prompt-copy'
+import { promptSections } from '../lib/combo-file'
 import { ComboTransfer, type Transfer } from './combo-transfer'
 import { Management } from './management'
 import { Comments } from './comments'
@@ -97,6 +99,7 @@ export default function Viewer({
   const [opened, expand] = useState(() => new Set(tree.path(initial.node_id).map((n) => n.node_id)))
   const [mobile, setMobile] = useState(false)
   const [query, search] = useState('')
+  const [aiGuide, setAiGuide] = useState(false)
   const guide = useRef<HTMLDialogElement>(null)
   const current = useMemo(() => tree.path(id), [tree, id])
   const title = current.at(-1)!.title
@@ -415,7 +418,7 @@ export default function Viewer({
           pick={pick}
         />
       )}
-      <dialog ref={guide} aria-labelledby="guide-title">
+      <dialog ref={guide} aria-labelledby="guide-title" onClose={() => setAiGuide(false)}>
         <div className="treeHead">
           <h2 id="guide-title">
             <BookOpen />
@@ -425,23 +428,43 @@ export default function Viewer({
             <X />
           </button>
         </div>
-        <p>右向き基準。青は溜め、赤は入力方向を表します。</p>
-        <div className="legend">
-          {Array.from(dict.keys()).map((k) => (
-            <div key={k}>
-              <Commands input={'[' + k + ']'} dict={dict} />
-              <code>[{k}]</code>
-            </div>
-          ))}
-          <div>
-            <Commands input=">" dict={dict} />
-            区切り
-          </div>
-          <div>
-            <Commands input="[lp+lk]" dict={dict} />
-            同時押し
-          </div>
+        <div className="guideSwitch" role="group" aria-label="表示内容">
+          <button aria-pressed={!aiGuide} onClick={() => setAiGuide(false)}>
+            コマンド一覧
+          </button>
+          <button aria-pressed={aiGuide} onClick={() => setAiGuide(true)}>
+            AI向け出力仕様
+          </button>
         </div>
+        {aiGuide ? (
+          <div className="panel aiGuide">
+            <p>
+              説明文をコピーして、作りたいコンボの条件と一緒にAIに渡してください。返ってきたJSONは「インポート」に貼り付けて確認できます。
+            </p>
+            <PromptCopy board={board} />
+            {promptSections(board).map(({ title, body }) => (
+              <details key={title}>
+                <summary>{title}</summary>
+                <pre>{body}</pre>
+              </details>
+            ))}
+          </div>
+        ) : (
+          <>
+            <p>
+              右向き基準。青は溜め、赤は入力方向です。<code>&gt;</code> は区切り、<code>[lp+lk]</code>{' '}
+              は同時押しの例です。
+            </p>
+            <div className="legend">
+              {[...Array.from(dict.keys(), (k) => '[' + k + ']'), '>', '[lp+lk]'].map((input) => (
+                <div key={input}>
+                  <Commands input={input} dict={dict} />
+                  <code>{input}</code>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </dialog>
     </>
   )
