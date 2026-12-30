@@ -608,7 +608,6 @@ dialog p {
 
 .accountLink,
 .editBar,
-.operations,
 .formActions,
 .carry,
 .extras {
@@ -636,7 +635,6 @@ dialog p {
 }
 .editBar button:not(.share),
 .quiet,
-.operations button,
 .formActions button:first-child {
   padding: 8px 12px;
   background: white;
@@ -760,14 +758,36 @@ fieldset:disabled button {
   background: #8f271d;
   color: white;
 }
-.operations {
-  flex-wrap: wrap;
-  border-top: 1px solid var(--edge);
-  padding-top: 12px;
-  font-size: 14px;
+.recordActions fieldset {
+  display: flex;
+  gap: 3px;
+  align-items: center;
 }
-.operations legend {
-  padding-right: 10px;
+.recordActions .copy {
+  min-width: 32px;
+  min-height: 34px;
+  justify-content: center;
+  color: var(--muted);
+}
+.recordActions .copy:hover {
+  color: var(--blue);
+}
+.recordActions .deleteRecord,
+.recordActions .deleteRecord:hover,
+.recordActions [role='alert'] {
+  color: #b63128;
+}
+.recordActions .deleteRecord:hover {
+  background: #fff2ef;
+}
+.headline {
+  flex-wrap: wrap;
+}
+.headline h3 {
+  min-width: min(8em, 100%);
+}
+.headline .recordActions {
+  margin-left: auto;
 }
 .remove {
   margin-left: auto;
@@ -847,12 +867,16 @@ fieldset:disabled button {
   .editor .panel {
     padding: 13px;
   }
-  .operations {
-    gap: 5px;
+  .headline .recordActions {
+    order: 1;
+    flex-basis: 100%;
   }
-  .operations button {
-    padding: 7px;
-    gap: 3px;
+  .headline .recordActions fieldset {
+    justify-content: flex-end;
+  }
+  .recordActions .copy {
+    min-width: 36px;
+    min-height: 36px;
   }
   .panel {
     grid-template-columns: minmax(0, 1fr);

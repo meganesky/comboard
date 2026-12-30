@@ -55,6 +55,8 @@ try {
   step = 'wrong'
   await edit(changed, 403)
   await delay()
+  const sibling = await db.rpc('create_tree_node', { p_parent_id: root.node_id, p_title: '先頭' })
+  assert(!sibling.error)
   step = 'valid'
   const visitor = await guest.newPage()
   await visitor.goto(page.url(), { waitUntil: 'networkidle' })
@@ -68,7 +70,19 @@ try {
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   assert.equal((await saved).status(), 200)
   await dialog.waitFor({ state: 'hidden' })
+  step = 'guest reorder'
+  await visitor.getByRole('button', { name: '項目を上へ' }).click()
+  assert(await field.evaluate((input) => input.required && !input.value))
+  await delay()
+  await field.fill(secret)
+  const ordered = visitor.waitForResponse((r) => r.url().endsWith('/api/guest/edit'))
+  await dialog.getByRole('button', { name: '並び替える' }).click()
+  assert.equal((await ordered).status(), 200)
+  await dialog.waitFor({ state: 'hidden' })
+  await visitor.locator('button.pick').nth(1).filter({ hasText: '共有テスト' }).waitFor()
   step = 'change'
+  await page.reload({ waitUntil: 'networkidle' })
+  await click('編集権限')
   await settings(changed)
   await delay()
   step = 'old'
@@ -84,7 +98,7 @@ try {
   await delay()
   step = 'disabled'
   await edit(changed, 403)
-  console.log('OK settings, guest edit, rate limit, rotation, disable')
+  console.log('OK settings, guest edit and reorder, rate limit, rotation, disable')
 } catch (e) {
   console.error(
     'Failed:',

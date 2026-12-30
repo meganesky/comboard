@@ -6,7 +6,6 @@ import {
   Download,
   Upload,
   UserRound,
-  Pencil,
   Plus,
   Settings,
   Check,
@@ -32,8 +31,7 @@ import { promptSections } from '../lib/combo-file'
 import { ComboTransfer, type Transfer } from './combo-transfer'
 import { Management } from './management'
 import { Comments } from './comments'
-import { Editor, type Mode } from './editor'
-import type { Combo } from '../lib/board'
+import { Editor, RecordActions, type EditorRequest } from './editor'
 import { Commands } from './commands'
 
 function CopyButton({ value }: { value?: string }) {
@@ -93,7 +91,7 @@ export default function Viewer({
   const root = tree.order[0]
   const initial = tree.order.find((n) => tree.items.has(n.node_id)) ?? root
   const [transfer, setTransfer] = useState<Transfer>()
-  const [editor, setEditor] = useState<{ mode: Mode; combo?: Combo } | null>(null)
+  const [editor, setEditor] = useState<EditorRequest | null>(null)
   const [selectedId, select] = useState(initial.node_id)
   const id = tree.depth.has(selectedId) ? selectedId : root.node_id
   const [opened, expand] = useState(() => new Set(tree.path(initial.node_id).map((n) => n.node_id)))
@@ -102,7 +100,10 @@ export default function Viewer({
   const [aiGuide, setAiGuide] = useState(false)
   const guide = useRef<HTMLDialogElement>(null)
   const current = useMemo(() => tree.path(id), [tree, id])
-  const title = current.at(-1)!.title
+  const node = current.at(-1)!
+  const siblings = tree.children.get(node.parent_id) ?? []
+  const position = siblings.indexOf(node)
+  const title = node.title
   const keyword = query.trim().toLowerCase()
   const showSubfolders = !keyword && tree.children.has(id)
   const branches = tree.order.filter((n) => tree.children.has(n.node_id) && n !== root)
@@ -295,10 +296,14 @@ export default function Viewer({
                 )}
                 {canEdit && (
                   <>
-                    <button onClick={() => setEditor({ mode: 'updateNode' })}>
-                      <Pencil />
-                      項目を編集
-                    </button>
+                    <RecordActions
+                      key={id}
+                      node={node}
+                      up={siblings[position - 1]?.node_id}
+                      down={siblings[position + 1]?.node_id}
+                      guest={guest}
+                      open={setEditor}
+                    />
                     <button onClick={() => setEditor({ mode: 'createNode' })}>
                       <Plus />
                       子項目
@@ -362,13 +367,14 @@ export default function Viewer({
                     <Download />
                   </button>
                   {canEdit && !keyword && (
-                    <button
-                      className="copy"
-                      aria-label={combo.title + 'を編集'}
-                      onClick={() => setEditor({ mode: 'updateCombo', combo })}
-                    >
-                      <Pencil />
-                    </button>
+                    <RecordActions
+                      node={node}
+                      combo={combo}
+                      up={rows[i - 1]?.combo.combo_id}
+                      down={rows[i + 1]?.combo.combo_id}
+                      guest={guest}
+                      open={setEditor}
+                    />
                   )}
                   {combo.damage !== null && (
                     <div className="damage">

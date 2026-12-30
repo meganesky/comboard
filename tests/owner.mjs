@@ -51,6 +51,8 @@ async function run() {
     assert.equal(await btn('ページ設定', stranger).count(), 0)
     assert.equal(await btn('項目を編集', stranger).count(), 0)
     await stranger.close()
+    assert.equal(await btn('項目を上へ').count(), 0)
+    assert.equal(await btn('項目を削除').count(), 0)
     await add('子項目', 'A')
     await p.locator('.where h2').filter({ hasText: 'A' }).waitFor()
     await click('項目を編集')
@@ -63,7 +65,13 @@ async function run() {
     assert.equal(await field('command').inputValue(), '[p][k]')
     for (const key of ['p', 'k']) {
       const image = modal.locator('.preview img[src$="/' + key + '.png"]')
-      assert.equal(await image.evaluate(async (img) => { await img.decode(); return img.naturalWidth }), 96)
+      assert.equal(
+        await image.evaluate(async (img) => {
+          await img.decode()
+          return img.naturalWidth
+        }),
+        96,
+      )
     }
     await field('command').fill('')
     await click('入力 hp')
@@ -75,29 +83,30 @@ async function run() {
     assert.equal(await p.locator('article .damage').count(), 1)
     assert.equal(await p.locator('article img').count(), 3)
     await add('コンボ', 'combo2')
-    await click('combo2を編集')
-    await save('上へ')
+    assert(await btn('combo1を上へ').isDisabled())
+    assert(await btn('combo2を下へ').isDisabled())
+    await click('combo2を上へ')
     await p.locator('article h3').first().filter({ hasText: 'combo2' }).waitFor()
     assert.equal(await p.locator('article h3').first().innerText(), 'combo2')
     console.log('node and combo create, preview, reorder OK')
     await pick('トップ')
     await add('子項目', 'B')
-    await click('項目を編集')
-    await save('上へ')
+    await click('項目を上へ')
+    await p.locator('button.pick').nth(1).filter({ hasText: 'B' }).waitFor()
+    assert(await btn('項目を上へ').isDisabled())
     await pick('A')
-    await click('項目を編集')
-    await click('移動')
+    await click('項目を移動')
     const dest = await modal.locator('option').filter({ hasText: 'B' }).getAttribute('value')
     await field('target').selectOption(dest)
     await save('移動する')
     await p.locator('.crumb').getByText('B').waitFor()
-    await click('combo2を編集')
-    await click('移動')
+    await click('combo2を移動')
     await field('target').selectOption(dest)
     await save('移動する')
     await p.locator('.where h2').filter({ hasText: 'B' }).waitFor()
-    await click('combo2を編集')
-    await click('削除')
+    await click('combo2を削除')
+    await save('キャンセル')
+    await click('combo2を削除')
     await save('削除する')
     console.log('move and delete OK')
     await pick('A')
@@ -121,13 +130,21 @@ async function run() {
     assert.equal(await field('command').inputValue(), '[ppp][kkk]')
     for (const key of ['ppp', 'kkk']) {
       const image = modal.locator('.preview img[src$="/' + key + '.png"]')
-      assert.equal(await image.evaluate(async (img) => { await img.decode(); return img.naturalWidth }), 252)
+      assert.equal(
+        await image.evaluate(async (img) => {
+          await img.decode()
+          return img.naturalWidth
+        }),
+        252,
+      )
     }
     assert(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth))
-    await click('削除')
+    assert.equal(await modal.getByRole('button', { name: /移動|削除|上へ|下へ/ }).count(), 0)
+    await save('キャンセル')
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await click('newを削除')
     await save('削除する')
-    await click('項目を編集')
-    await click('削除')
+    await click('項目を削除')
     await save('削除する')
     await p.goto(url + '/account', { waitUntil: 'networkidle' })
     await p.locator('summary').click()

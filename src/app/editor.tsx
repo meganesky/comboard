@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, FolderInput, Pencil, Trash2, X } from 'lucide-react'
 import {
   expandShortcut,
   shortcutGroups,
@@ -19,6 +19,8 @@ const headings = {
   settings: 'ページ設定',
   createNode: '子項目を追加',
   updateNode: '項目を編集',
+  orderNode: '項目の並び替え',
+  orderCombo: 'コンボの並び替え',
   moveNode: '項目を移動',
   deleteNode: '項目を削除',
   createCombo: 'コンボを追加',
@@ -26,7 +28,105 @@ const headings = {
   moveCombo: 'コンボを移動',
   deleteCombo: 'コンボを削除',
 }
-export type Mode = keyof typeof headings
+type Mode = keyof typeof headings
+export type EditorRequest = { mode: Mode; combo?: Combo; target?: number }
+
+export function RecordActions({
+  node,
+  combo,
+  up,
+  down,
+  guest,
+  open,
+}: {
+  node: Branch
+  combo?: Combo
+  up?: number
+  down?: number
+  guest: boolean
+  open: (request: EditorRequest) => void
+}) {
+  const [busy, start] = useTransition()
+  const [error, setError] = useState('')
+  const label = combo?.title ?? '項目'
+  const record = combo ?? node
+  function reorder(target?: number) {
+    if (!target || busy) return
+    const mode = combo ? 'orderCombo' : 'orderNode'
+    if (guest) {
+      open({ mode, combo, target })
+      return
+    }
+    const form = new FormData()
+    form.set('action', mode)
+    form.set('id', String(combo?.combo_id ?? node.node_id))
+    form.set('version', record.updated_at ?? '')
+    form.set('target', String(target))
+    setError('')
+    start(async () => {
+      try {
+        const result = await edit(form)
+        if (result.error) setError(result.error)
+      } catch {
+        setError('並び順を確認できません。再読み込みしてください。')
+      }
+    })
+  }
+  return (
+    <div className="recordActions">
+      <fieldset disabled={busy} aria-label={label + 'の操作'}>
+        <button
+          className="copy"
+          title="編集"
+          aria-label={label + 'を編集'}
+          onClick={() => open({ mode: combo ? 'updateCombo' : 'updateNode', combo })}
+        >
+          <Pencil />
+          {!combo && '項目を編集'}
+        </button>
+        {(combo || node.parent_id !== null) && (
+          <>
+            <button
+              className="copy"
+              title="上へ"
+              aria-label={label + 'を上へ'}
+              disabled={!up}
+              onClick={() => reorder(up)}
+            >
+              <ArrowUp />
+            </button>
+            <button
+              className="copy"
+              title="下へ"
+              aria-label={label + 'を下へ'}
+              disabled={!down}
+              onClick={() => reorder(down)}
+            >
+              <ArrowDown />
+            </button>
+            <button
+              className="copy"
+              title="別の項目へ移動"
+              aria-label={label + 'を移動'}
+              onClick={() => open({ mode: combo ? 'moveCombo' : 'moveNode', combo })}
+            >
+              <FolderInput />
+            </button>
+            <button
+              className="copy deleteRecord"
+              title="削除"
+              aria-label={label + 'を削除'}
+              onClick={() => open({ mode: combo ? 'deleteCombo' : 'deleteNode', combo })}
+            >
+              <Trash2 />
+            </button>
+          </>
+        )}
+      </fieldset>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  )
+}
 type Tree = ReturnType<typeof makeTree>
 type Dict = ReturnType<typeof dictionary>
 
@@ -136,7 +236,8 @@ function CommandField({
 }
 
 export function Editor({
-  mode,
+  mode: action,
+  target,
   guestOwner,
   combo,
   node,
@@ -148,6 +249,7 @@ export function Editor({
 }: {
   guestOwner?: number
   mode: Mode
+  target?: number
   combo?: Combo
   node: Branch
   tree: Tree
@@ -161,7 +263,7 @@ export function Editor({
   const [busy, startTransition] = useTransition()
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
-  const [action, setAction] = useState<Mode>(mode)
+  const ordering = action === 'orderNode' || action === 'orderCombo'
   const creating = action === 'createNode' || action === 'createCombo'
   const settings = action === 'settings'
   const moving = action === 'moveNode' || action === 'moveCombo'
@@ -169,13 +271,6 @@ export function Editor({
   const record = combo ?? node
   const title = settings ? board.account.page_title : creating ? '' : record.title
   const [version] = useState(settings ? board.account.updated_at : record.updated_at)
-  const siblings: (Branch | Combo)[] = combo
-    ? (tree.items.get(node.node_id) ?? [])
-    : (tree.children.get(node.parent_id) ?? [])
-  const index = siblings.findIndex((s) =>
-    combo ? 'combo_id' in s && s.combo_id === combo.combo_id : s.node_id === node.node_id,
-  )
-  const editable = mode === 'updateCombo' || (mode === 'updateNode' && node.parent_id !== null)
   const destinations = moving
     ? tree.order.filter((n) =>
         combo
@@ -192,14 +287,6 @@ export function Editor({
     event.preventDefault()
     if (busy || conflict) return
     const form = new FormData(event.currentTarget)
-    const submitter = (event.nativeEvent as SubmitEvent).submitter
-    const direction = submitter?.getAttribute('data-direction')
-    if (direction) {
-      const other = siblings[index + Number(direction)]
-      if (!other) return
-      form.set('action', combo ? 'orderCombo' : 'orderNode')
-      form.set('target', String('combo_id' in other ? other.combo_id : other.node_id))
-    }
     if (guestOwner) {
       const field = event.currentTarget.querySelector<HTMLInputElement>('input[type=password]')
       if (!field?.reportValidity()) return
@@ -255,7 +342,12 @@ export function Editor({
             <small>追加先　{node.title}</small>
           </>
         )}
-        {removing ? (
+        {ordering ? (
+          <>
+            <input type="hidden" name="target" value={target} />
+            <p>「{title}」の並び順を変更します。</p>
+          </>
+        ) : removing ? (
           <p>「{title}」を削除しますか？ この操作は画面から取り消せません。</p>
         ) : moving ? (
           <label>
@@ -362,46 +454,18 @@ export function Editor({
               className={removing ? 'danger' : 'share'}
               disabled={busy || (moving && !destinations.length)}
             >
-              {busy ? '処理中…' : removing ? '削除する' : moving ? '移動する' : '保存'}
+              {busy
+                ? '処理中…'
+                : removing
+                  ? '削除する'
+                  : moving
+                    ? '移動する'
+                    : ordering
+                      ? '並び替える'
+                      : '保存'}
             </button>
           )}
         </div>
-        {editable && mode === action && (
-          <fieldset disabled={busy || conflict} className="operations">
-            <legend>保存せずに操作</legend>
-            <button data-direction="-1" formNoValidate disabled={index <= 0}>
-              <ArrowUp />
-              上へ
-            </button>
-            <button
-              data-direction="1"
-              formNoValidate
-              disabled={index < 0 || index >= siblings.length - 1}
-            >
-              <ArrowDown />
-              下へ
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setError('')
-                setAction(combo ? 'moveCombo' : 'moveNode')
-              }}
-            >
-              移動
-            </button>
-            <button
-              type="button"
-              className="remove"
-              onClick={() => {
-                setError('')
-                setAction(combo ? 'deleteCombo' : 'deleteNode')
-              }}
-            >
-              削除
-            </button>
-          </fieldset>
-        )}
       </form>
     </dialog>
   )
