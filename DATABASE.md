@@ -150,7 +150,7 @@ PRIMARY KEY(owner_id,editor_id)、CHECK(owner_id <> editor_id)、INDEX(editor_id
 - UNIQUE INDEX(owner_id) WHERE parent_id IS NULL（論理削除行も対象）。根を複数作らない。根の存在は登録RPCで保証する。
 - INDEX(parent_id)。複合一意の先頭owner_idで所有者絞り込みにも使える。
 - root初期値 title='root', parent_id=NULL, inherit_command=false, common_combo_text=NULL, priority=0。rootの削除・移動・継承trueは禁止。rootの名前や共通コマンド入力は可。
-- 有効な親の下にのみ追加・移動可能。所有者IDは変更しない。空ノードのみ論理削除可。削除のカスケードはしない。
+- 有効な親の下にのみ追加・移動可能。所有者IDは変更しない。単体削除は空ノードのみ。所有者の一括削除は専用RPCで対象を明示して論理削除し、項目・コンボの旧行は履歴に残す。外部キーのカスケードは使わない。
 
 ### combo_data
 | カラム | 型/制約 |

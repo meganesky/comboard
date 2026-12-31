@@ -13,7 +13,7 @@ import {
 import { Commands } from './commands'
 import { useRouter } from 'next/navigation'
 import { postShared } from '../lib/shared-client'
-import { edit } from './edit-action'
+import { edit, previewDeletion } from './edit-action'
 
 const headings = {
   settings: 'ページ設定',
@@ -37,6 +37,7 @@ export function RecordActions({
   up,
   down,
   guest,
+  deleteBlocked,
   sessionOwner,
   onExpired,
   open,
@@ -46,6 +47,7 @@ export function RecordActions({
   up?: number
   down?: number
   guest: boolean
+  deleteBlocked?: boolean
   sessionOwner?: number
   onExpired: () => void
   open: (request: EditorRequest) => void
@@ -128,7 +130,8 @@ export function RecordActions({
             </button>
             <button
               className="copy deleteRecord"
-              title="削除"
+              disabled={deleteBlocked}
+              title={deleteBlocked ? '配下のデータをまとめて削除できるのは所有者だけです。' : '削除'}
               aria-label={label + 'を削除'}
               onClick={() => open({ mode: combo ? 'deleteCombo' : 'deleteNode', combo })}
             >
@@ -251,6 +254,7 @@ function CommandField({
 
 export function Editor({
   mode: action,
+  owner,
   target,
   guestOwner,
   remembered,
@@ -263,6 +267,7 @@ export function Editor({
   close,
   pick,
 }: {
+  owner: boolean
   guestOwner?: number
   remembered: boolean
   onExpired: () => void
@@ -289,6 +294,26 @@ export function Editor({
   const record = combo ?? node
   const title = settings ? board.account.page_title : creating ? '' : record.title
   const [version] = useState(settings ? board.account.updated_at : record.updated_at)
+  const subtree = owner && action === 'deleteNode'
+  const [summary, setSummary] = useState<Awaited<ReturnType<typeof previewDeletion>>>(null)
+  useEffect(() => {
+    if (!subtree || !version) return
+    let active = true
+    previewDeletion(node.node_id, version)
+      .catch(() => null)
+      .then((data) => {
+        if (!active) return
+        if (data) setSummary(data)
+        else {
+          setError('削除対象を確認できませんでした。再読み込みしてください。')
+          setConflict(true)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [subtree, node.node_id, version])
+  const bulk = summary && (summary.child_count > 0 || summary.combo_count > 0)
   const destinations = moving
     ? tree.order.filter((n) =>
         combo
@@ -305,6 +330,11 @@ export function Editor({
     event.preventDefault()
     if (busy || conflict) return
     const form = new FormData(event.currentTarget)
+    if (subtree) {
+      if (!summary) return
+      form.set('action', 'deleteSubtree')
+      form.set('snapshot', summary.snapshot)
+    }
     if (guestOwner) {
       form.set('owner', String(guestOwner))
       if (remembered) form.set('session', '1')
@@ -369,6 +399,18 @@ export function Editor({
             <input type="hidden" name="target" value={target} />
             <p>「{title}」の並び順を変更します。</p>
           </>
+        ) : subtree && !summary ? (
+          !error && <p role="status">削除対象を確認中…</p>
+        ) : bulk && summary ? (
+          <div>
+            <p>「{title}」と配下のデータをすべて削除しますか？</p>
+            <ul>
+              <li>配下の項目：{summary.child_count}件</li>
+              <li>コンボ：{summary.combo_count}件</li>
+              <li>コメント：{summary.comment_count}件</li>
+            </ul>
+            <p>この操作は画面から取り消せません。</p>
+          </div>
         ) : removing ? (
           <p>「{title}」を削除しますか？ この操作は画面から取り消せません。</p>
         ) : moving ? (
@@ -488,12 +530,14 @@ export function Editor({
           ) : (
             <button
               className={removing ? 'danger' : 'share'}
-              disabled={busy || (moving && !destinations.length)}
+              disabled={busy || (subtree && !summary) || (moving && !destinations.length)}
             >
               {busy
                 ? '処理中…'
                 : removing
-                  ? '削除する'
+                  ? bulk
+                    ? 'すべて削除'
+                    : '削除する'
                   : moving
                     ? '移動する'
                     : ordering

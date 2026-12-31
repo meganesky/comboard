@@ -15,11 +15,20 @@ const messages = new Map([
   ['ACCOUNT_INACTIVE', 'アカウントが停止されています。'],
 ])
 
+export async function previewDeletion(id: number, version: string) {
+  const db = await signedIn(true)
+  if (!db || !Number.isSafeInteger(id) || typeof version !== 'string') return null
+  const { data, error } = await db
+    .rpc('delete_subtree', { p_node_id: id, p_updated_at: version })
+    .single()
+  return error ? null : data
+}
+
 export async function edit(form: FormData) {
   try {
     const db = await signedIn(true)
     if (!db) return { error: 'ログインし直してください。' }
-    const { text, version } = editFields(form)
+    const { text, version, id } = editFields(form)
     const operation =
       form.get('action') === 'settings'
         ? {
@@ -31,11 +40,20 @@ export async function edit(form: FormData) {
               p_header_str: text('links'),
             },
           }
-        : contentEdit(form)
+        : form.get('action') === 'deleteSubtree'
+          ? {
+              name: 'delete_subtree' as const,
+              args: { ...version(), p_node_id: id('id'), p_snapshot: text('snapshot', 64, true) },
+            }
+          : contentEdit(form)
     const { data, error } = await db.rpc(operation.name, operation.args)
     if (error)
       return {
-        error: messages.get(error.message) ?? '保存できませんでした。権限と入力内容を確認してください。',
+        error:
+          operation.name === 'delete_subtree' && error.message === 'CONFLICT'
+            ? '確認後に削除対象が変わりました。再読み込みして内容を確認してください。'
+            : (messages.get(error.message) ??
+              '保存できませんでした。権限と入力内容を確認してください。'),
         conflict: error.message === 'CONFLICT',
       }
     revalidatePath('/')

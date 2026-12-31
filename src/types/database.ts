@@ -382,6 +382,11 @@ isOneToOne: false
 "delete_shortcut":
 { Args: { "p_shortcut_id": number,"p_updated_at": string }; Returns: undefined
                            },
+"delete_subtree":
+{ Args: { "p_node_id": number,"p_snapshot"?: string,"p_updated_at": string }; Returns: {
+              "child_count": number,"combo_count": number,"comment_count": number,"snapshot": string
+            }[]
+                           },
 "delete_tree_node":
 { Args: { "p_node_id": number,"p_updated_at": string }; Returns: undefined
                            },

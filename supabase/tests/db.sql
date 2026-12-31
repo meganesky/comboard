@@ -297,6 +297,36 @@ select public.delete_tree_node(:n,updated_at) from public.tree_nodes where node_
 select public.delete_tree_node(:n,null);
 select public.delete_combo(:c,null);
 select pg_temp.reject(format('select public.create_combo(%s,''x'','''',null,null)',:n),'NOT_FOUND');
+-- 選択項目を含む一括削除。確認後の追加・同件数での変更でも拒否する。
+select pg_temp.reject(format('select public.delete_subtree(%s,%L)',:root,:'rt'),'ROOT_PROTECTED');
+select public.create_tree_node(:root,'bulk') as top_id \gset
+select updated_at as top_time from public.tree_nodes where node_id=:top_id \gset
+select public.create_tree_node(:top_id,'middle') as mid_id \gset
+select public.create_tree_node(:mid_id,'leaf') as leaf_id \gset
+select public.create_combo(:top_id,'direct','',null,null) as direct_id \gset
+select public.create_combo(:leaf_id,'deep','',null,null) as deep_id \gset
+select public.grant_editor(:editor);
+set local request.jwt.claim.sub = :'b';
+select pg_temp.reject(format('select public.delete_subtree(%s,%L)',:top_id,:'top_time'),'FORBIDDEN');
+set local request.jwt.claim.sub = :'a';
+select snapshot as old_snapshot from public.delete_subtree(:top_id,:'top_time') \gset
+select public.create_comment(:deep_id,'test') as new_comment \gset
+select pg_temp.reject(format('select public.delete_subtree(%s,%L,%L)',:top_id,:'top_time',:'old_snapshot'),'CONFLICT');
+select snapshot as old_snapshot from public.delete_subtree(:top_id,:'top_time') \gset
+select public.update_tree_node(:leaf_id,'changed',null,true,updated_at) from public.tree_nodes where node_id=:leaf_id;
+select pg_temp.reject(format('select public.delete_subtree(%s,%L,%L)',:top_id,:'top_time',:'old_snapshot'),'CONFLICT');
+select 1/(child_count=2 and combo_count=2 and comment_count=1)::int as counts_ok, snapshot as confirmed
+from public.delete_subtree(:top_id,:'top_time') \gset
+select count(*) from public.delete_subtree(:top_id,:'top_time',:'confirmed');
+select count(*) from public.delete_subtree(:top_id,:'top_time',:'confirmed');
+reset role;
+select 1/(count(*)=3 and bool_and(deleted_at is not null))::int from public.tree_nodes where node_id in (:top_id,:mid_id,:leaf_id);
+select 1/(count(*)=2 and bool_and(deleted_at is not null))::int from public.combo_data where combo_id in (:direct_id,:deep_id);
+select 1/(count(*)=1 and bool_and(deleted_at is not null))::int from public.comment_data where comment_id=:new_comment;
+select 1/(count(*)=4)::int from public.tree_nodes_history where node_id in (:top_id,:mid_id,:leaf_id);
+select 1/(count(*)=2)::int from public.combo_data_history where combo_id in (:direct_id,:deep_id);
+select 1/(count(*)=2)::int from public.tree_nodes where node_id in (:root,:m) and deleted_at is null;
+set local role authenticated;
 -- 一括登録は配列順に追加し、1件でも失敗すれば先行する変更も戻す。
 select public.import_shortcuts(:game, '[
   {"group_name":"取込","title":"a","word":"{name}"},

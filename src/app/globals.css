@@ -567,16 +567,14 @@ dialog p {
     font-size: 13px;
   }
 }
-@media (max-width: 760px), (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
-  /* 折り返しの行間を広げ、先頭と末尾の余白は維持する。 */
-  :is(.sequence, .preview) .commands {
-    line-height: calc(2.25em + 10px);
-    margin-block: -5px;
-  }
-  :is(.sequence, .preview) .commands:has(ruby) {
-    line-height: calc(2.25em + 17px);
-    margin-block-end: -8px;
-  }
+/* 折り返しの行間を広げ、先頭と末尾の余白は維持する。 */
+:is(.sequence, .preview) .commands {
+  line-height: calc(2.25em + 10px);
+  margin-block: -5px;
+}
+:is(.sequence, .preview) .commands:has(ruby) {
+  line-height: calc(2.25em + 17px);
+  margin-block-end: -8px;
 }
 .game span {
   font-size: 11px;

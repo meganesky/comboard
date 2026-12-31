@@ -342,6 +342,7 @@ export default function Viewer({
                     <RecordActions
                       key={id}
                       node={node}
+                      deleteBlocked={!owner && (tree.children.has(id) || tree.items.has(id))}
                       up={siblings[position - 1]?.node_id}
                       down={siblings[position + 1]?.node_id}
                       guest={guest}
@@ -462,6 +463,7 @@ export default function Viewer({
       {canEdit && editor && (
         <Editor
           {...editor}
+          owner={owner}
           guestOwner={guest && uid ? uid : undefined}
           remembered={remembered}
           onExpired={endSession}
